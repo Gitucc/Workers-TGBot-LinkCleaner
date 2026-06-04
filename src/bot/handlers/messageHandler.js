@@ -14,7 +14,7 @@ export async function handleMessage(message, env) {
       }
     } else {
       if (message.chat.type === 'private') {
-        await sendMessage(message.chat.id, '人家看不懂啦！')
+        await sendMessage(message.chat.id, '人家看不懂啦！', null, null, 'HTML_ESCAPED', env.TG_BOT_TOKEN)
       }
     }
   } catch (e) {
@@ -46,9 +46,9 @@ async function handleCommand({ text, chat }, env) {
 ✅ <b>直达原链</b>：通过重定向追踪，跳过中间页和短链接。
 
 <b>使用方法：</b>
-直接向我发送任何包含链接的文字，我会立即为您生成“纯净版”链接。
+直接向我发送任何包含链接的文字，我会立即为您生成“纯净版”链接（单次最多支持处理 10 个链接）。
             `.trim()
-        await sendMessage(chat.id, startText, null, null, 'HTML')
+        await sendMessage(chat.id, startText, null, null, 'HTML', env.TG_BOT_TOKEN)
       }
       break
     case 'help':
@@ -71,15 +71,15 @@ async function handleCommand({ text, chat }, env) {
 • <b>社交/视频</b>：B站 (b23.tv)、微博、YouTube、Twitter
 • <b>其他</b>：酷安、高德地图等
 
-💡 <b>提示</b>：如果一次发送多条链接，我会逐条处理并汇总返回。
+💡 <b>提示</b>：如果一次发送多条链接（最多支持 10 个），我会逐条处理并汇总返回。
             `.trim()
-        await sendMessage(chat.id, helpText, null, null, 'HTML')
+        await sendMessage(chat.id, helpText, null, null, 'HTML', env.TG_BOT_TOKEN)
       }
       break
     default:
       {
         if (chat.type === 'private') {
-          await sendMessage(chat.id, '无路赛无路赛无路赛!')
+          await sendMessage(chat.id, '无路赛无路赛无路赛!', null, null, 'HTML_ESCAPED', env.TG_BOT_TOKEN)
         }
       }
       break
@@ -90,7 +90,21 @@ async function handleText({ text, chat, message_id: messageId }, env) {
   const rawLinks = text.match(URL_PATTERN)
   if (!rawLinks) {
     if (chat.type === 'private') {
-      await sendMessage(chat.id, '略略略')
+      await sendMessage(chat.id, '略略略', null, null, 'HTML_ESCAPED', env.TG_BOT_TOKEN)
+    }
+    return
+  }
+
+  if (rawLinks.length > 10) {
+    if (chat.type === 'private' || chat.type === 'group' || chat.type === 'supergroup') {
+      await sendMessage(
+        chat.id,
+        '⚠️ 抱歉，为了保证系统稳定，单次最多只能处理 10 个链接。请拆分后分批发送哦～',
+        null,
+        messageId,
+        'HTML_ESCAPED',
+        env.TG_BOT_TOKEN
+      )
     }
     return
   }
@@ -129,7 +143,7 @@ async function handleText({ text, chat, message_id: messageId }, env) {
 
     if (!isChanged(rawLink, cleanedUrl)) {
       if (chat.type === 'private') {
-        await sendMessage(chat.id, '这个' + CLEAN_NOT_NEEDED)
+        await sendMessage(chat.id, '这个' + CLEAN_NOT_NEEDED, null, null, 'HTML_ESCAPED', env.TG_BOT_TOKEN)
       }
     } else {
       const rawUrlObj = new URL(rawLink)
@@ -143,12 +157,12 @@ async function handleText({ text, chat, message_id: messageId }, env) {
       let replyText =
         chat.type === 'private' ? `\`\`\`\n${cleanedUrl}\n\`\`\`` : cleanedUrl
       if (rawParams.length === 0 || isHostChanged) {
-        await sendMessage(chat.id, replyText, null, messageId, 'Markdown')
+        await sendMessage(chat.id, replyText, null, messageId, 'Markdown', env.TG_BOT_TOKEN)
       } else {
         replyText += '\n\n如果你对处理的结果不满意，请在下面选择要保留（或再次移除）的参数吧：'
         const keyboardButtons = createKeyboardFromParams(rawParams, 32)
         const replyMarkup = { inline_keyboard: keyboardButtons }
-        await sendMessage(chat.id, replyText, replyMarkup, messageId, 'Markdown')
+        await sendMessage(chat.id, replyText, replyMarkup, messageId, 'Markdown', env.TG_BOT_TOKEN)
       }
     }
   } else {
@@ -171,9 +185,9 @@ async function handleText({ text, chat, message_id: messageId }, env) {
         replyText = `\`\`\`\n${replyText}\n\`\`\``
         replyText += '\n\n🪢如果你对其中一些链接的处理结果不满意的话，还请你尝试将这些链接分开发送，每次只发送一条链接，以便更好地处理问题哦~\n'
       }
-      await sendMessage(chat.id, replyText, null, messageId, 'Markdown')
+      await sendMessage(chat.id, replyText, null, messageId, 'Markdown', env.TG_BOT_TOKEN)
     } else if (chat.type === 'private') {
-      await sendMessage(chat.id, CLEAN_NOT_NEEDED, null, messageId)
+      await sendMessage(chat.id, CLEAN_NOT_NEEDED, null, messageId, 'HTML_ESCAPED', env.TG_BOT_TOKEN)
     }
   }
 }

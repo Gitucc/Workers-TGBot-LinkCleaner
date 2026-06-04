@@ -36,6 +36,11 @@ export class LinkProcessor {
       return originalLink
     }
 
+    if (this.isPrivateHost(url.hostname)) {
+      console.warn(`[LinkProcessor] Blocked private host: ${url.hostname}`)
+      return originalLink
+    }
+
     console.log(`[LinkProcessor] Processing: ${url.href} (Depth: ${depth})`)
 
     let ruleApplied = false
@@ -210,9 +215,10 @@ export class LinkProcessor {
 
   static async processDomExtract(url, rule, db, depth) {
     console.log(`[LinkProcessor] Entering processDomExtract for ${url}`)
+    if (this.isPrivateHost(url.hostname)) return url.toString()
     try {
       const controller = new AbortController()
-      const timeoutId = setTimeout(() => controller.abort(), 8000) // Increased to 8s
+      const timeoutId = setTimeout(() => controller.abort(), 8000)
 
       const response = await fetch(url.toString(), {
         method: 'GET',
@@ -276,6 +282,7 @@ export class LinkProcessor {
 
   static async processGetRedirect(url, rule, db, depth) {
     console.log(`[LinkProcessor] Entering processGetRedirect for ${url}`)
+    if (this.isPrivateHost(url.hostname)) return url.toString()
     try {
       const controller = new AbortController()
       const timeoutId = setTimeout(() => controller.abort(), 8000)
@@ -374,5 +381,22 @@ export class LinkProcessor {
 
     newUrl.search = finalParams.toString()
     return newUrl.toString()
+  }
+
+  static isPrivateHost(hostname) {
+    const host = hostname.toLowerCase().trim()
+    if (host === 'localhost' || host === '127.0.0.1' || host === '::1') return true
+
+    const ipv4Regex = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/
+    const match = host.match(ipv4Regex)
+    if (match) {
+      const o1 = parseInt(match[1], 10)
+      const o2 = parseInt(match[2], 10)
+      if (o1 === 10) return true
+      if (o1 === 172 && (o2 >= 16 && o2 <= 31)) return true
+      if (o1 === 192 && o2 === 168) return true
+      if (o1 === 169 && o2 === 254) return true
+    }
+    return false
   }
 }

@@ -39,15 +39,19 @@ export class AdGuardUpdater {
       const db = env.DB
       const BATCH_SIZE = 50 // Smaller batch size to stay within limits
 
-      // Transactional-ish update:
-      // D1 supports batching which is implicit transaction for the batch.
-      // Since we cannot fit all inserts in one batch (limit is usually 100 statements or size limit),
-      // we have to delete first.
-      // Ideally, we would use a temporary table but D1 schema changes are expensive/slow in migration.
-      // Current best effort: Delete then Insert in chunks.
-      // IMPROVEMENT: Delete only after fetching and parsing succeeds (already done).
-
-      await db.prepare('DELETE FROM adguard_rules').run()
+      // Ensure staging table exists and is empty
+      await db.prepare(`
+        CREATE TABLE IF NOT EXISTS adguard_rules_staging (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          domain TEXT NOT NULL,
+          path_pattern TEXT,
+          param_name TEXT NOT NULL,
+          rule_type INTEGER DEFAULT 0,
+          is_regex INTEGER DEFAULT 0,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+      `).run()
+      await db.prepare('DELETE FROM adguard_rules_staging').run()
 
       let insertedCount = 0
       for (let i = 0; i < rulesToInsert.length; i += BATCH_SIZE) {
@@ -55,7 +59,7 @@ export class AdGuardUpdater {
         const statements = batch.map((rule) => {
           return db
             .prepare(
-              `INSERT INTO adguard_rules (domain, path_pattern, param_name, rule_type, is_regex) VALUES (?, ?, ?, ?, ?)`,
+              `INSERT INTO adguard_rules_staging (domain, path_pattern, param_name, rule_type, is_regex) VALUES (?, ?, ?, ?, ?)`,
             )
             .bind(
               rule.domain,
@@ -66,10 +70,18 @@ export class AdGuardUpdater {
             )
         })
 
-        // Execute batch
         await db.batch(statements)
         insertedCount += batch.length
       }
+
+      // Atomically swap staging table to production table within a transaction
+      await db.batch([
+        db.prepare('DELETE FROM adguard_rules'),
+        db.prepare(`
+          INSERT INTO adguard_rules (domain, path_pattern, param_name, rule_type, is_regex)
+          SELECT domain, path_pattern, param_name, rule_type, is_regex FROM adguard_rules_staging
+        `)
+      ])
 
       const duration = (Date.now() - startTime) / 1000
       return { status: 'ok', count: insertedCount, time: duration }

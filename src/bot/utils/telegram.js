@@ -8,8 +8,7 @@ function escapeHTML(text) {
     .replace(/'/g, '&#039;')
 }
 
-async function requestTelegramBotAPI(method, payload) {
-  const token = globalThis.TG_BOT_TOKEN
+async function requestTelegramBotAPI(method, payload, token) {
   if (!token) {
     console.error('CRITICAL: TG_BOT_TOKEN is missing!')
     throw new Error('TG_BOT_TOKEN missing')
@@ -30,6 +29,7 @@ async function sendMessage(
   replyMarkup = null,
   replyToMessageId = null,
   parseMode = 'HTML_ESCAPED',
+  token = null,
 ) {
   let finalParams = {
     chat_id: chatId,
@@ -53,7 +53,7 @@ async function sendMessage(
     finalParams.reply_markup = replyMarkup
   }
 
-  await requestTelegramBotAPI('sendMessage', finalParams)
+  await requestTelegramBotAPI('sendMessage', finalParams, token)
 }
 
 async function editMessageText(
@@ -63,6 +63,7 @@ async function editMessageText(
   replyMarkup = null,
   parseMode = 'HTML_ESCAPED',
   disableWebPagePreview = false,
+  token = null,
 ) {
   let finalParams = {
     chat_id: chatId,
@@ -87,7 +88,7 @@ async function editMessageText(
     finalParams.reply_markup = replyMarkup
   }
 
-  await requestTelegramBotAPI('editMessageText', finalParams)
+  await requestTelegramBotAPI('editMessageText', finalParams, token)
 }
 
 export { requestTelegramBotAPI, sendMessage, editMessageText, escapeHTML }

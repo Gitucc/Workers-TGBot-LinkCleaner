@@ -4,8 +4,6 @@ import { AdGuardUpdater } from './src/core/AdGuardUpdater'
 
 export default {
   async fetch(request, env, ctx) {
-    globalThis.TG_BOT_TOKEN = env.TG_BOT_TOKEN
-
     // Manual Update Trigger
     if (
       new URL(request.url).pathname === '/update-rules' &&

@@ -6,18 +6,18 @@ async function handleTGBotCmd(request, pathname, env) {
     const url = new URL(request.url)
     const result = await requestTelegramBotAPI('setWebhook', {
       url: `${url.origin}/${token}`,
-    })
+    }, token)
     return new Response(await result.text(), {
       headers: { 'content-type': 'text/plain' },
     })
   } else if (pathname == '/TGBotCmd/getWebhookInfo') {
-    const result = await requestTelegramBotAPI('getWebhookInfo')
+    const result = await requestTelegramBotAPI('getWebhookInfo', null, token)
     return new Response(
       (await result.text()).replace(token, '<TG_BOT_TOKEN>'),
       { headers: { 'content-type': 'text/plain' } },
     )
   } else if (pathname == '/TGBotCmd/getMe') {
-    const result = await requestTelegramBotAPI('getMe')
+    const result = await requestTelegramBotAPI('getMe', null, token)
     return new Response(await result.text(), {
       headers: { 'content-type': 'text/plain' },
     })

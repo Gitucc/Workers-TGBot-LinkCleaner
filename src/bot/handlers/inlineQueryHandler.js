@@ -6,6 +6,7 @@ const URL_PATTERN =
 
 export async function handleInlineQuery(inlineQuery, env) {
   const query = inlineQuery.query
+  const token = env.TG_BOT_TOKEN
   const generateUniqueId = (prefix) =>
     `${prefix}_${Date.now()}_${Math.random().toString(36).substring(7)}`
 
@@ -28,7 +29,7 @@ export async function handleInlineQuery(inlineQuery, env) {
           thumb_url: 'https://img.icons8.com/color/48/error--v1.png',
         },
       ],
-    })
+    }, token)
     return
   }
 
@@ -51,7 +52,28 @@ export async function handleInlineQuery(inlineQuery, env) {
           thumb_url: 'https://img.icons8.com/color/48/search--v1.png',
         },
       ],
-    })
+    }, token)
+    return
+  }
+
+  if (rawLinks.length > 10) {
+    await requestTelegramBotAPI('answerInlineQuery', {
+      inline_query_id: inlineQuery.id,
+      cache_time: 0,
+      results: [
+        {
+          type: 'article',
+          id: generateUniqueId('limit'),
+          title: '⚠️ 链接数量超限',
+          description: '单次最多支持 10 个链接，请减少链接数量后重试。',
+          input_message_content: {
+            message_text: '⚠️ 单次最多支持处理 10 个链接，请分批发送。',
+            parse_mode: 'HTML',
+          },
+          thumb_url: 'https://img.icons8.com/color/48/error--v1.png',
+        },
+      ],
+    }, token)
     return
   }
 
@@ -95,7 +117,7 @@ export async function handleInlineQuery(inlineQuery, env) {
           thumb_url: thumb,
         },
       ],
-    })
+    }, token)
   } catch (e) {
     console.error('Inline Query Error:', e)
     await requestTelegramBotAPI('answerInlineQuery', {
@@ -113,6 +135,6 @@ export async function handleInlineQuery(inlineQuery, env) {
           },
         },
       ],
-    })
+    }, token)
   }
 }

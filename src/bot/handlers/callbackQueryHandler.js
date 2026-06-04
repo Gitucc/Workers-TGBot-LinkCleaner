@@ -7,15 +7,16 @@ export async function handleCallbackQuery(callbackQuery, env) {
   const chatId = callbackQuery.message.chat.id
   const messageId = callbackQuery.message.message_id
   const data = callbackQuery.data
+  const token = env.TG_BOT_TOKEN
 
   if (!data.startsWith('keep:')) {
     await requestTelegramBotAPI('answerCallbackQuery', {
       callback_query_id: callbackQuery.id,
-    })
+    }, token)
     return
   }
 
-    const param = data.substring(5)
+  const param = data.substring(5)
 
   const parts = callbackQuery.message.text.split('\n\n')
   const currentUrlStr = parts[0]
@@ -27,7 +28,7 @@ export async function handleCallbackQuery(callbackQuery, env) {
       callback_query_id: callbackQuery.id,
       text: '⚠️ 无法找到原始消息（可能已被删除），无法恢复参数。',
       show_alert: true,
-    })
+    }, token)
     return
   }
 
@@ -37,7 +38,7 @@ export async function handleCallbackQuery(callbackQuery, env) {
       callback_query_id: callbackQuery.id,
       text: '⚠️ 原始消息中未包含链接。',
       show_alert: true,
-    })
+    }, token)
     return
   }
 
@@ -67,18 +68,20 @@ export async function handleCallbackQuery(callbackQuery, env) {
       newUrl.toString() + '\n\n' + textContext,
       callbackQuery.message.reply_markup,
       'HTML_ESCAPED',
+      false,
+      token,
     )
 
     await requestTelegramBotAPI('answerCallbackQuery', {
       callback_query_id: callbackQuery.id,
       text: `Parameter '${param}' toggled.`,
-    })
+    }, token)
   } catch (error) {
     console.error('Callback Query Error:', error)
     await requestTelegramBotAPI('answerCallbackQuery', {
       callback_query_id: callbackQuery.id,
       text: '❌ 处理时发生错误。',
       show_alert: true,
-    })
+    }, token)
   }
 }
