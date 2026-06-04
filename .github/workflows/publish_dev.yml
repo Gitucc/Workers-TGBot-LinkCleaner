@@ -14,7 +14,7 @@ jobs:
     name: Deploy
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Generate wrangler.toml
         run: node scripts/generate-config.js
@@ -24,7 +24,7 @@ jobs:
 
       - name: Deploy to Cloudflare Workers
         id: deploy
-        uses: cloudflare/wrangler-action@v3
+        uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CF_API_TOKEN }}
           accountId: ${{ secrets.CF_ACCOUNT_ID }}
@@ -35,10 +35,25 @@ jobs:
 
       - name: Initialize AdGuard Rules
         if: success()
+        env:
+           DEPLOY_URL: ${{ steps.deploy.outputs.deployment-url }}
+           ADMIN_KEY: ${{ secrets.TG_BOT_TOKEN_DEV }}
         run: |
-          # Using the deployment URL from wrangler-action output to trigger initialization
-          DEPLOYED_URL=$(echo "${{ steps.deploy.outputs.deployment-url }}")
-          echo "Triggering rule update at ${DEPLOYED_URL}/update-rules"
-          curl -X POST "${DEPLOYED_URL}/update-rules" \
-            -H "X-Admin-Key: ${{ secrets.TG_BOT_TOKEN_DEV }}" \
-            -i
+          if [ -z "$DEPLOY_URL" ]; then
+            echo "::warning::Deployment URL is empty. Skipping rule update."
+            exit 0
+          fi
+          
+          echo "Waiting for deployment to propagate..."
+          sleep 10
+          
+          echo "Triggering rule update at ${DEPLOY_URL}/update-rules"
+          response=$(curl -s -w "%{http_code}" -o /dev/null -X POST "${DEPLOY_URL}/update-rules" \
+            -H "X-Admin-Key: ${ADMIN_KEY}")
+            
+          if [ "$response" -ne 200 ]; then
+             echo "::error::Rule update failed with status code $response"
+             exit 1
+          else
+             echo "Rule update triggered successfully."
+          fi
