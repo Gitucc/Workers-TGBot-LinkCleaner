@@ -45,8 +45,10 @@ async function handleCommand({ text, chat }, env) {
 ✅ <b>视频预览</b>：自动将 Twitter/X 链接转换为 fxtwitter 以支持 TG 预览。
 ✅ <b>直达原链</b>：通过重定向追踪，跳过中间页和短链接。
 
+⚠️ <b>重要提示</b>：为保障服务稳定，单次发送的消息中<b>最多支持处理 10 个链接</b>。
+
 <b>使用方法：</b>
-直接向我发送任何包含链接的文字，我会立即为您生成“纯净版”链接（单次最多支持处理 10 个链接）。
+直接向我发送任何包含链接的文字，我会立即为您生成“纯净版”链接。
             `.trim()
         await sendMessage(chat.id, startText, null, null, 'HTML', env.TG_BOT_TOKEN)
       }
