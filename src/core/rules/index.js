@@ -20,6 +20,8 @@ import amap from './list/amap.com'
 import bluesky from './list/bsky.app'
 import jdShort from './list/3.cn'
 import jdRisk from './list/cfe.m.jd.com'
+import xhslink from './list/xhslink.com'
+import xiaohongshu from './list/xiaohongshu.com'
 
 export const rules = [
   twitter,
@@ -44,4 +46,6 @@ export const rules = [
   bluesky,
   jdShort,
   jdRisk,
+  xhslink,
+  xiaohongshu,
 ]

@@ -38,7 +38,6 @@ export class LinkProcessor {
 
     console.log(`[LinkProcessor] Processing: ${url.href} (Depth: ${depth})`)
 
-    // --- Tier 1: Manual Rules ---
     let ruleApplied = false
     const rule = this.findRule(url.hostname)
     if (rule) {
@@ -47,8 +46,6 @@ export class LinkProcessor {
           rule.hostnames?.[0] || 'RegexRule'
         } for ${url.hostname}`,
       )
-      // Check if rule is constrained to specific paths.
-      // If pathPattern is undefined, it defaults to true (matches all).
       const isPathMatched =
         !rule.pathPattern || rule.pathPattern.test(url.pathname)
 
@@ -78,30 +75,14 @@ export class LinkProcessor {
       console.log(`[LinkProcessor] No Rule Matched for ${url.hostname}`)
     }
 
-    // --- Tier 2: AdGuard Tracking Filters (D1) ---
     if (db) {
       const adGuardUrl = await this.applyAdGuardRules(url, db)
       url = new URL(adGuardUrl)
     }
 
-    // --- Tier 3: Redirect Follow ---
-    // Refactored: We check for 3xx status even if URL was modified,
-    // but we prioritize cleaning first.
-    // Only follow redirects if the *current* URL looks like a redirector
-    // OR if it hasn't been definitively handled by a rule that says "I'm done".
-    // For safety/perf, we usually only follow if it looks "short" or specific known redirectors,
-    // but the original logic was "if not modified".
-    // New logic: Check if we should try to resolve it.
-    // We'll trust the modified URL. If it's the same as original OR it was modified,
-    // we might still want to check if it redirects (e.g. clean params -> still a redirect).
-
     try {
-      // Optimized: Only HEAD request if we suspect it's a redirector or we haven't stripped much.
-      // For now, retaining the "try to resolve" but allowing it even if modified,
-      // unless it's a known "final" domain.
-
       const controller = new AbortController()
-      const timeoutId = setTimeout(() => controller.abort(), 6000) // Increased to 6s
+      const timeoutId = setTimeout(() => controller.abort(), 6000)
 
       const response = await fetch(url.toString(), {
         method: 'HEAD',
@@ -119,7 +100,6 @@ export class LinkProcessor {
         }
       }
     } catch (e) {
-      // Network error or timeout - ignore and return current state
     }
 
     return url.toString()
@@ -138,7 +118,6 @@ export class LinkProcessor {
       const suffixStr = suffixParts.join('.')
       if (!candidates.includes(suffixStr)) candidates.push(suffixStr)
 
-      // Add wildcard variants for DB lookup support
       if (suffixParts.length > 1) {
         const wildcard = '*.' + suffixStr
         if (!candidates.includes(wildcard)) candidates.push(wildcard)
@@ -170,13 +149,11 @@ export class LinkProcessor {
 
       for (const rule of results) {
         if (rule.path_pattern && rule.path_pattern.trim() !== '') {
-          // Simple prefix match for path
           if (!pathname.startsWith(rule.path_pattern)) continue
         }
 
         try {
           if (rule.rule_type === 1) {
-            // Allow/Protect
             if (rule.is_regex) {
               const pattern =
                 rule.param_name.startsWith('/') && rule.param_name.endsWith('/')
@@ -187,7 +164,6 @@ export class LinkProcessor {
               toProtect.add(rule.param_name.toLowerCase())
             }
           } else {
-            // Remove
             if (rule.is_regex) {
               const pattern =
                 rule.param_name.startsWith('/') && rule.param_name.endsWith('/')
@@ -272,10 +248,8 @@ export class LinkProcessor {
             break
           }
         }
-        // Flush decoder
         text += decoder.decode()
       } catch (streamErr) {
-        // Ignore stream errors (like cancel)
       }
 
       if (rule.selector) {
@@ -322,7 +296,6 @@ export class LinkProcessor {
           return this.process(absoluteUrl, db, depth + 1)
         }
       }
-      // If not a redirect, return original URL (or final one if fetch followed it despite manual - shouldn't happen)
       return url.toString()
     } catch (e) {
       console.error(`GET Redirect failed for ${url}:`, e)
@@ -332,11 +305,9 @@ export class LinkProcessor {
 
   static findRule(hostname) {
     hostname = hostname.toLowerCase()
-    // 1. Exact Match O(1)
     if (this.ruleMap.has(hostname)) {
       return this.ruleMap.get(hostname)
     }
-    // 2. Fallback for Complex Regex O(N)
     for (const rule of this.fallbackRules) {
       for (const pattern of rule.patterns) {
         if (pattern.test(hostname)) {
@@ -350,7 +321,6 @@ export class LinkProcessor {
   static applyRule(url, rule) {
     const newUrl = new URL(url.toString())
 
-    // 1. Host & Path Transformations
     if (rule.type === 'host_replace' && rule.newHost) {
       newUrl.hostname = rule.newHost
     }
@@ -365,11 +335,9 @@ export class LinkProcessor {
       }
     }
 
-    // 2. Robust Parameter Processing (Case-Insensitive)
     const originalParams = new URLSearchParams(newUrl.search)
     const finalParams = new URLSearchParams()
 
-    // 2.1 Pre-process maps for O(1) case-insensitive lookup
     const lowerParamMap = {}
     if (rule.paramMap) {
       for (const key in rule.paramMap) {
@@ -380,11 +348,9 @@ export class LinkProcessor {
       (rule.keepParams || []).map((p) => p.toLowerCase()),
     )
 
-    // 2.2 Single pass over all parameters
     originalParams.forEach((value, key) => {
       const keyLower = key.toLowerCase()
 
-      // A. Identity Transformation: Map names if needed
       let effectiveKey = key
       if (lowerParamMap[keyLower]) {
         effectiveKey = lowerParamMap[keyLower]
@@ -392,7 +358,6 @@ export class LinkProcessor {
 
       const effectiveKeyLower = effectiveKey.toLowerCase()
 
-      // B. Decision Logic: Decide if this parameter survives
       let shouldKeep = true
       if (rule.type === 'host_replace' || rule.type === 'param_clean') {
         if (rule.keepParams) {

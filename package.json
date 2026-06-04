@@ -6,7 +6,7 @@
   "description": "TGBot LinkCleaner",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "npx tsx test.js",
     "format": "prettier --write '**/*.{js,css,json,md}'",
     "gen-config": "node scripts/generate-config.js",
     "deploy": "npm run gen-config && wrangler deploy"

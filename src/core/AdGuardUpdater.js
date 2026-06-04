@@ -84,7 +84,6 @@ export class AdGuardUpdater {
    */
   static parseRule(line) {
     line = line.trim()
-    // Skip comments and non-removeparam rules
     if (
       !line ||
       line.startsWith('!') ||
@@ -94,19 +93,16 @@ export class AdGuardUpdater {
       return []
 
     try {
-      // 1. Handle Exception Prefix
-      let ruleType = 0 // 0 = Remove, 1 = Allow
+      let ruleType = 0
       if (line.startsWith('@@')) {
         ruleType = 1
         line = line.substring(2)
       }
 
-      // 2. Split Target Pattern and Modifier Options
       const dollarIndex = line.indexOf('$removeparam=')
       let targetPart = line.substring(0, dollarIndex)
-      let modifierPart = line.substring(dollarIndex + 13) // After "$removeparam="
+      let modifierPart = line.substring(dollarIndex + 13)
 
-      // 3. Extract Core Parameter Pattern and Domain Options
       let paramPattern = ''
       let domainOptions = null
 
@@ -120,7 +116,6 @@ export class AdGuardUpdater {
         for (let i = 1; i < modifierTokens.length; i++) {
           const token = modifierTokens[i].trim()
           if (token.startsWith('domain=')) {
-            // Extract everything after "domain="
             domainOptions = token.substring('domain='.length)
           }
         }
@@ -128,7 +123,6 @@ export class AdGuardUpdater {
         paramPattern = modifierPart
       }
 
-      // Validation: Ensure paramPattern is a valid regex if it looks like one
       const isRegex =
         paramPattern.startsWith('/') && paramPattern.endsWith('/') ? 1 : 0
       if (isRegex) {
@@ -140,7 +134,6 @@ export class AdGuardUpdater {
         }
       }
 
-      // 4. Determine Initial Scope (Domain & Path)
       let initialDomain = 'global'
       let initialPath = null
 
@@ -170,17 +163,15 @@ export class AdGuardUpdater {
 
       const results = []
 
-      // 5. Expand Scope based on "domain=" options
       if (domainOptions) {
         const domainList = domainOptions.split('|')
         domainList.forEach((d) => {
           if (d.startsWith('~')) {
-            // Exclusion
             results.push({
               domain: d.substring(1),
               path_pattern: initialPath,
               param_name: paramPattern,
-              rule_type: 1, // Force Allow
+              rule_type: 1,
               is_regex: isRegex,
             })
           } else {

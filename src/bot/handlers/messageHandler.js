@@ -1,7 +1,6 @@
 import { sendMessage } from '../utils/telegram'
 import { LinkProcessor } from '../../core/LinkProcessor'
 
-// Robust URL pattern
 const URL_PATTERN =
   /https?:\/\/(www\.)?[-a-zA-Z0-9@:%._\+~#=]{1,256}\.[a-zA-Z0-9()]{1,6}\b([-a-zA-Z0-9()@:%_\+.~#?&//=]*)/g
 
@@ -141,11 +140,8 @@ async function handleText({ text, chat, message_id: messageId }, env) {
         isHostChanged = new URL(cleanedUrl).hostname !== rawUrlObj.hostname
       } catch (e) {}
 
-      let replyText = ''
-      if (chat.type === 'private')
-        replyText = `\`\`\`\n${cleanedUrl}\n\`\`\``
-      else replyText = cleanedUrl
-      // If no params to toggle OR host changed (e.g. twitter -> fxtwitter), just show result
+      let replyText =
+        chat.type === 'private' ? `\`\`\`\n${cleanedUrl}\n\`\`\`` : cleanedUrl
       if (rawParams.length === 0 || isHostChanged) {
         await sendMessage(chat.id, replyText, null, messageId, 'Markdown')
       } else {
@@ -192,7 +188,6 @@ function createKeyboardFromParams(params, maxRowWidth = 24) {
 
   for (const p of sorted) {
     const textLen = p.length
-    // 如果单个按钮本身就超出宽度，独占一行
     if (textLen >= maxRowWidth) {
       if (currentRow.length > 0) {
         rows.push(currentRow)
@@ -203,7 +198,6 @@ function createKeyboardFromParams(params, maxRowWidth = 24) {
       continue
     }
 
-    // 预估加入这个按钮后行长度（按钮间按1个字符分隔）
     const projected = currentLen + (currentRow.length > 0 ? 1 : 0) + textLen
     if (projected <= maxRowWidth) {
       currentRow.push(p)
@@ -216,7 +210,6 @@ function createKeyboardFromParams(params, maxRowWidth = 24) {
   }
   if (currentRow.length > 0) rows.push(currentRow)
 
-  // 转换为 Telegram 的 inline_keyboard 结构
   return rows.map((row) =>
     row.map((param) => ({ text: param, callback_data: 'keep:' + param })),
   )

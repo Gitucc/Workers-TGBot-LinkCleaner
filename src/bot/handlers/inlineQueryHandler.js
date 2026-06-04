@@ -1,21 +1,18 @@
 import { requestTelegramBotAPI, escapeHTML } from '../utils/telegram'
 import { LinkProcessor } from '../../core/LinkProcessor'
 
-// Expanded pattern to catch more links
 const URL_PATTERN =
   /https?:\/\/(www\.)?[-a-zA-Z0-9@:%._\+~#=]{1,256}\.[a-zA-Z0-9()]{1,6}\b([-a-zA-Z0-9()@:%_\+.~#?&//=]*)/g
 
 export async function handleInlineQuery(inlineQuery, env) {
   const query = inlineQuery.query
-  // Basic unique ID generation
   const generateUniqueId = (prefix) =>
     `${prefix}_${Date.now()}_${Math.random().toString(36).substring(7)}`
 
-  // Case 0: Truncation Check (Telegram API Limit ~256 chars)
   if (query.length >= 250) {
     await requestTelegramBotAPI('answerInlineQuery', {
       inline_query_id: inlineQuery.id,
-      cache_time: 3600, // Cache this warning for a while
+      cache_time: 3600,
       results: [
         {
           type: 'article',
@@ -35,13 +32,11 @@ export async function handleInlineQuery(inlineQuery, env) {
     return
   }
 
-  // Case 1: Empty Query or No Links
-  // Show a "How to use" prompt
   const rawLinks = query.match(URL_PATTERN)
   if (!query || !rawLinks) {
     await requestTelegramBotAPI('answerInlineQuery', {
       inline_query_id: inlineQuery.id,
-      cache_time: 0, // Disable caching for instant feedback
+      cache_time: 0,
       results: [
         {
           type: 'article',
@@ -53,7 +48,7 @@ export async function handleInlineQuery(inlineQuery, env) {
               '请直接在输入框粘贴或输入链接，例如：\n<code>@Bot https://twitter.com/...</code>',
             parse_mode: 'HTML',
           },
-          thumb_url: 'https://img.icons8.com/color/48/search--v1.png', // Optional visual aid
+          thumb_url: 'https://img.icons8.com/color/48/search--v1.png',
         },
       ],
     })
@@ -61,15 +56,13 @@ export async function handleInlineQuery(inlineQuery, env) {
   }
 
   try {
-    // Case 2: Links Detected
-    // Process them
     const processedResults = await Promise.all(
       rawLinks.map(async (rawLink) => {
-        // Pass env.DB here to enable Tier 2 (AdGuard rules)
         const cleaned = await LinkProcessor.process(rawLink, env.DB)
         return {
           raw: rawLink,
           cleaned: cleaned,
+          thumb_url: 'https://img.icons8.com/color/48/search--v1.png',
         }
       }),
     )
@@ -105,7 +98,6 @@ export async function handleInlineQuery(inlineQuery, env) {
     })
   } catch (e) {
     console.error('Inline Query Error:', e)
-    // Attempt to show error in UI
     await requestTelegramBotAPI('answerInlineQuery', {
       inline_query_id: inlineQuery.id,
       cache_time: 0,

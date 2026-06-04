@@ -4,3 +4,4 @@ dist
 .env
 wrangler.toml
 .wrangler
+postmortems/

@@ -15,14 +15,12 @@ export async function handleCallbackQuery(callbackQuery, env) {
     return
   }
 
-  const param = data.substring(5)
+    const param = data.substring(5)
 
-  // 1. Get current (cleaned) URL
   const parts = callbackQuery.message.text.split('\n\n')
   const currentUrlStr = parts[0]
   const textContext = parts.slice(1).join('\n\n')
 
-  // 2. Get ORIGINAL URL
   const originalMessage = callbackQuery.message.reply_to_message
   if (!originalMessage || !originalMessage.text) {
     await requestTelegramBotAPI('answerCallbackQuery', {
@@ -60,7 +58,6 @@ export async function handleCallbackQuery(callbackQuery, env) {
       }
     }
 
-    // Sorting params for consistency
     newUrlParams.sort()
     newUrl.search = newUrlParams.toString()
 
