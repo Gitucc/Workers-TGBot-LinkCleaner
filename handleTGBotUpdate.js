@@ -1,20 +1,10 @@
-import { handleMessage } from "./src/bot/handlers/messageHandler";
-import { handleCallbackQuery } from "./src/bot/handlers/callbackQueryHandler";
-import { handleInlineQuery } from "./src/bot/handlers/inlineQueryHandler";
+import { handleMessage } from './src/bot/handlers/messageHandler.js'
+import { handleCallbackQuery } from './src/bot/handlers/callbackQueryHandler.js'
+import { handleInlineQuery } from './src/bot/handlers/inlineQueryHandler.js'
 
-async function handleTGBotUpdate(request, env) {
-    try {
-        const update = await request.json();
-        if (update.message)
-            await handleMessage(update.message, env);
-        else if (update.callback_query)
-            await handleCallbackQuery(update.callback_query, env);
-        else if (update.inline_query)
-            await handleInlineQuery(update.inline_query, env);
-    } catch (err) {
-        console.error('Update Handler Error:', err.stack);
-    }
-    return new Response(JSON.stringify({}), { headers: { "content-type": "application/json;charset=UTF-8" } });
+export async function dispatchUpdate(update, env) {
+  if (update.message) return handleMessage(update.message, env)
+  if (update.callback_query)
+    return handleCallbackQuery(update.callback_query, env)
+  if (update.inline_query) return handleInlineQuery(update.inline_query, env)
 }
-
-export default handleTGBotUpdate;

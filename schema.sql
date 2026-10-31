@@ -23,3 +23,14 @@ CREATE TABLE IF NOT EXISTS adguard_rules (
 
 -- Optimized composite index for filtering by domain and path
 CREATE INDEX IF NOT EXISTS idx_adguard_lookup ON adguard_rules(domain, path_pattern);
+
+-- 规则更新时先写入这张表，最后一次 batch 原子换表。
+CREATE TABLE IF NOT EXISTS adguard_rules_staging (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    domain TEXT NOT NULL,
+    path_pattern TEXT,
+    param_name TEXT NOT NULL,
+    rule_type INTEGER DEFAULT 0,
+    is_regex INTEGER DEFAULT 0,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);

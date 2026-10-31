@@ -9,7 +9,6 @@ const templatePath = path.join(__dirname, '..', 'wrangler.toml.template')
 const configPath = path.join(__dirname, '..', 'wrangler.toml')
 const envPath = path.join(__dirname, '..', '.env')
 
-// Simple .env parser
 if (fs.existsSync(envPath)) {
   const envContent = fs.readFileSync(envPath, 'utf8')
   envContent.split('\n').forEach((line) => {

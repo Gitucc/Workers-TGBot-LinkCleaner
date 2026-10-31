@@ -3,6 +3,6 @@ export default {
   patterns: [/^(www\.)?twitter\.com$/i, /^(www\.)?x\.com$/i],
   pathPattern: /\/status\//,
   type: 'host_replace',
-  newHost: 'fxtwitter.com',
+  newHost: 'fixupx.com',
   keepParams: [],
 }

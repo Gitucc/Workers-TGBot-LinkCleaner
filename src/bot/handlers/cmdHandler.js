@@ -1,30 +1,45 @@
-import { requestTelegramBotAPI } from '../utils/telegram'
+import { callApi, deriveWebhookSecret } from '../utils/telegram.js'
+import { jsonResponse, textResponse } from '../../shared/respond.js'
 
-async function handleTGBotCmd(request, pathname, env) {
-  const token = env.TG_BOT_TOKEN
-  if (pathname == '/TGBotCmd/setWebhook') {
-    const url = new URL(request.url)
-    const result = await requestTelegramBotAPI('setWebhook', {
-      url: `${url.origin}/${token}`,
-    }, token)
-    return new Response(await result.text(), {
-      headers: { 'content-type': 'text/plain' },
-    })
-  } else if (pathname == '/TGBotCmd/getWebhookInfo') {
-    const result = await requestTelegramBotAPI('getWebhookInfo', null, token)
-    return new Response(
-      (await result.text()).replace(token, '<TG_BOT_TOKEN>'),
-      { headers: { 'content-type': 'text/plain' } },
-    )
-  } else if (pathname == '/TGBotCmd/getMe') {
-    const result = await requestTelegramBotAPI('getMe', null, token)
-    return new Response(await result.text(), {
-      headers: { 'content-type': 'text/plain' },
-    })
-  } else
-    return new Response('Unknown command.\n', {
-      headers: { 'content-type': 'text/plain' },
-    })
+const WEBHOOK_PATH = '/webhook'
+
+function isAuthorized(request, env) {
+  const expected = env.ADMIN_KEY || env.TG_BOT_TOKEN
+  if (!expected) return false
+  return request.headers.get('X-Admin-Key') === expected
 }
 
-export default handleTGBotCmd
+export async function handleTGBotCmd(request, pathname, env) {
+  if (!isAuthorized(request, env)) {
+    return textResponse('Unauthorized\n', 401)
+  }
+
+  const token = env.TG_BOT_TOKEN
+
+  if (pathname === '/TGBotCmd/setWebhook') {
+    const origin = new URL(request.url).origin
+    const result = await callApi(
+      'setWebhook',
+      {
+        url: `${origin}${WEBHOOK_PATH}`,
+        secret_token: await deriveWebhookSecret(token),
+        allowed_updates: ['message', 'callback_query', 'inline_query'],
+      },
+      token,
+    )
+    return jsonResponse(result)
+  }
+
+  if (pathname === '/TGBotCmd/getWebhookInfo') {
+    const info = await callApi('getWebhookInfo', null, token)
+    return jsonResponse(
+      JSON.parse(JSON.stringify(info).replaceAll(token, '<TG_BOT_TOKEN>')),
+    )
+  }
+
+  if (pathname === '/TGBotCmd/getMe') {
+    return jsonResponse(await callApi('getMe', null, token))
+  }
+
+  return textResponse('Unknown command.\n', 404)
+}

@@ -1,87 +1,70 @@
-import { requestTelegramBotAPI, editMessageText } from '../utils/telegram'
+import { extractLinks } from '../../shared/links.js'
+import { answerCallbackQuery, editMessageText } from '../utils/telegram.js'
+import { CALLBACK_PREFIX } from '../utils/keyboard.js'
+import * as t from '../texts.js'
 
-const URL_PATTERN =
-  /https?:\/\/(www\.)?[-a-zA-Z0-9@:%._\+~#=]{1,256}\.[a-zA-Z0-9()]{1,6}\b([-a-zA-Z0-9()@:%_\+.~#?&//=]*)/g
+async function alert(token, callbackQuery, message) {
+  await answerCallbackQuery(token, {
+    callbackQueryId: callbackQuery.id,
+    text: message,
+    showAlert: true,
+  })
+}
+
+function toggleParam(currentUrl, originalUrl, param) {
+  const next = new URL(currentUrl)
+  const params = new URLSearchParams(next.search)
+
+  if (params.has(param)) {
+    params.delete(param)
+  } else {
+    const originalValue = new URL(originalUrl).searchParams.get(param)
+    if (originalValue !== null) params.append(param, originalValue)
+  }
+
+  params.sort()
+  next.search = params.toString()
+  return next.toString()
+}
 
 export async function handleCallbackQuery(callbackQuery, env) {
-  const chatId = callbackQuery.message.chat.id
-  const messageId = callbackQuery.message.message_id
-  const data = callbackQuery.data
   const token = env.TG_BOT_TOKEN
 
-  if (!data.startsWith('keep:')) {
-    await requestTelegramBotAPI('answerCallbackQuery', {
-      callback_query_id: callbackQuery.id,
-    }, token)
-    return
-  }
-
-  const param = data.substring(5)
-
-  const parts = callbackQuery.message.text.split('\n\n')
-  const currentUrlStr = parts[0]
-  const textContext = parts.slice(1).join('\n\n')
-
-  const originalMessage = callbackQuery.message.reply_to_message
-  if (!originalMessage || !originalMessage.text) {
-    await requestTelegramBotAPI('answerCallbackQuery', {
-      callback_query_id: callbackQuery.id,
-      text: '⚠️ 无法找到原始消息（可能已被删除），无法恢复参数。',
-      show_alert: true,
-    }, token)
-    return
-  }
-
-  const originalLinks = originalMessage.text.match(URL_PATTERN)
-  if (!originalLinks || originalLinks.length === 0) {
-    await requestTelegramBotAPI('answerCallbackQuery', {
-      callback_query_id: callbackQuery.id,
-      text: '⚠️ 原始消息中未包含链接。',
-      show_alert: true,
-    }, token)
-    return
-  }
-
-  const originalUrlStr = originalLinks[0]
-
   try {
-    let newUrl = new URL(currentUrlStr)
-    let newUrlParams = new URLSearchParams(newUrl.search)
-
-    if (newUrlParams.has(param)) {
-      newUrlParams.delete(param)
-    } else {
-      const originalUrl = new URL(originalUrlStr)
-      const originalVal = new URLSearchParams(originalUrl.search).get(param)
-
-      if (originalVal !== null) {
-        newUrlParams.append(param, originalVal)
-      }
+    const data = callbackQuery.data
+    if (!data || !data.startsWith(CALLBACK_PREFIX)) {
+      await answerCallbackQuery(token, { callbackQueryId: callbackQuery.id })
+      return
     }
 
-    newUrlParams.sort()
-    newUrl.search = newUrlParams.toString()
+    const message = callbackQuery.message
+    if (!message || !message.text) {
+      await alert(token, callbackQuery, t.CALLBACK_NO_MESSAGE)
+      return
+    }
 
-    await editMessageText(
-      chatId,
-      messageId,
-      newUrl.toString() + '\n\n' + textContext,
-      callbackQuery.message.reply_markup,
-      'HTML_ESCAPED',
-      false,
-      token,
-    )
+    const originalLinks = extractLinks(message.reply_to_message?.text ?? '')
+    if (originalLinks.length === 0) {
+      await alert(token, callbackQuery, t.CALLBACK_NO_LINKS)
+      return
+    }
 
-    await requestTelegramBotAPI('answerCallbackQuery', {
-      callback_query_id: callbackQuery.id,
-      text: `Parameter '${param}' toggled.`,
-    }, token)
+    // 先应答，客户端才会收起进度条；之后的编辑失败只能记日志。
+    await answerCallbackQuery(token, { callbackQueryId: callbackQuery.id })
+
+    const param = data.slice(CALLBACK_PREFIX.length)
+    const [currentUrl, ...context] = message.text.split('\n\n')
+    const updated = toggleParam(currentUrl, originalLinks[0], param)
+    const body =
+      context.length > 0 ? `${updated}\n\n${context.join('\n\n')}` : updated
+
+    await editMessageText(token, {
+      chatId: message.chat.id,
+      messageId: message.message_id,
+      text: body,
+      replyMarkup: message.reply_markup,
+    })
   } catch (error) {
-    console.error('Callback Query Error:', error)
-    await requestTelegramBotAPI('answerCallbackQuery', {
-      callback_query_id: callbackQuery.id,
-      text: '❌ 处理时发生错误。',
-      show_alert: true,
-    }, token)
+    console.error('回调处理失败:', error)
   }
 }
