@@ -1,8 +1,7 @@
 /**
- * Rule for JD Short Links (3.cn)
+ * 京东短链 3.cn
  *
- * 3.cn returns generic homepage on HEAD requests.
- * We must use GET (via dom_extract without selector) to follow the real redirect.
+ * 3.cn 只在 GET 请求上返回真实跳转。
  */
 export default {
   hostnames: ['3.cn'],

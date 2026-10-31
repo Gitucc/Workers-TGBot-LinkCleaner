@@ -1,21 +1,12 @@
 /**
- * Example Rule: No-Op / Whitelist
+ * 空操作规则
  *
- * Purpose:
- * Completely ignore specific domains. No network requests will be made,
- * and no parameters will be cleaned.
- *
- * Use Case:
- * Sites that break if any parameters are removed, or sites you trust 100%.
+ * 完全跳过某个域名：不发请求，也不清理参数。
+ * 用于删掉任何参数都会坏掉的站点。
  */
-
 export default {
-  // List all domains this rule applies to (including www)
   hostnames: ['example.org', 'www.example.org'],
-
-  // Regular expressions to match the domains (fallback for complex cases)
   patterns: [/^(www\.)?example\.org$/i],
 
-  // Type: 'no_op' means "Do Nothing"
   type: 'no_op',
 }

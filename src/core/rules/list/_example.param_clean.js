@@ -1,16 +1,14 @@
 /**
- * 示例：参数清理规则 (Param Clean)
+ * 参数清理规则
  *
- * 场景：针对特定域名，仅保留指定的白名单参数。
+ * 只保留白名单里的参数，其余一律删掉。
  */
-
 export default {
   hostnames: ['tracker.com'],
   patterns: [/^(www\.)?tracker\.com$/i],
 
   type: 'param_clean',
 
-  // [重要] 指定白名单参数 (大小写不敏感)
-  // 如果不定义此项，param_clean 默认清空所有参数。
-  keepParams: ['id'],
+  // 大小写不敏感。不写这一项会清空全部参数。
+  keepParams: ['id', 'page'],
 }

@@ -2,7 +2,7 @@ export default {
   hostnames: ['map.baidu.com', 'www.map.baidu.com'],
   patterns: [/^(www\.)?map\.baidu\.com$/i],
   type: 'param_clean',
-  // 百度地图严重依赖参数，s=加密数据, uid=地点ID, latlng=坐标
+  // 参数都在用：s 是加密串，uid 是地点 ID，latlng 是坐标
   keepParams: [
     's',
     'newmap',
