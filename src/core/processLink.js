@@ -36,7 +36,7 @@ async function fetchManual(target, method) {
   }).catch(() => null)
 }
 
-// 只有"必须拿到结果"的解析才重试。冷启动首个出站连接要现建 DNS 与 TLS，偶发超时。
+// 冷启动的首个出站连接要现建 DNS 与 TLS，偶发超时，所以只有必须拿到结果的解析才重试一次。
 async function fetchResolving(target, method) {
   const first = await fetchManual(target, method)
   return first ?? fetchManual(target, method)
@@ -80,7 +80,7 @@ async function readLimitedHtml(response) {
   return text + decoder.decode()
 }
 
-// 重定向逐跳跟随，每跳都查一次内网地址，防止公网链接把请求带进私有网段。
+// 每跳都查一次内网地址，防止公网链接把请求带进私有网段。
 async function loadPage(startUrl) {
   let current = startUrl
 

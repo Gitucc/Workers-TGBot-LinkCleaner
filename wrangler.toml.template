@@ -24,7 +24,6 @@ binding = "DB"
 database_name = "link-cleaner-db"
 database_id = "D1_DATABASE_ID_PLACEHOLDER"
 
-# Scheduled Tasks (Cron Triggers)
-# Run at 03:00 UTC every 3 days
+# 规则定时更新：每月 1、4、7……日的 UTC 03:00 触发。
 [triggers]
 crons = ["0 3 */3 * *"]

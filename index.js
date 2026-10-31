@@ -22,7 +22,7 @@ async function handleRuleUpdate(request, env) {
   }
 }
 
-// Telegram 对非 2xx 会重投，所以确认来路后立刻回 200，实际处理放到 waitUntil。
+// Telegram 收到非 2xx 会重投同一个 update，所以 secret 校验通过后先回 200，把处理放进 waitUntil。
 async function handleWebhook(request, env, ctx) {
   const expected = await deriveWebhookSecret(env.TG_BOT_TOKEN)
   if (request.headers.get('X-Telegram-Bot-Api-Secret-Token') !== expected) {

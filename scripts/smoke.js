@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-// 联网冒烟脚本：命中真实站点，只在人工检查时使用。
+// 会打真实站点，只在人工检查时运行。
 
 import { processLink } from '../src/core/processLink.js'
 

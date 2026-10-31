@@ -90,7 +90,7 @@ export async function answerInlineQuery(token, params) {
     'answerInlineQuery',
     {
       inline_query_id: params.inlineQueryId,
-      // 结果每次都要实时清理，缓存后用户会看到旧链接。
+      // 结果每次都现算，缓存住用户就会看到旧链接。
       cache_time: 0,
       results: params.results,
     },

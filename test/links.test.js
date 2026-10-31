@@ -23,7 +23,7 @@ test('中文域名按标签识别', () => {
   ])
 })
 
-test('中文句子里的多个链接不被粘连', () => {
+test('中文句子里的多条链接不被粘连', () => {
   assert.deepEqual(extractLinks('看看https://a.com/x和https://b.com/y'), [
     'https://a.com/x',
     'https://b.com/y',

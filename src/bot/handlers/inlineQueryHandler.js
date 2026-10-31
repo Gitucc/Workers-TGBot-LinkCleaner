@@ -114,7 +114,6 @@ export async function handleInlineQuery(inlineQuery, env) {
       thumbnail = t.THUMB_OK
     }
 
-    // 解析失败的链接保留原样，并在发出去的内容里说明。
     if (failed > 0) {
       title = t.INLINE_FAILED_TITLE
       description = t.inlineFailedDescription(failed)

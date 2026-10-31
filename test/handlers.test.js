@@ -37,7 +37,7 @@ test('超过上限的链接直接拒绝且不发起请求', async () => {
       env,
     )
     assert.equal(stub.calls.length, 1)
-    assert.match(stub.calls[0].text, /最多只能处理 10 个链接/)
+    assert.match(stub.calls[0].text, /最多只能处理 10 条链接/)
     assert.deepEqual(stub.calls[0].reply_parameters, { message_id: 9 })
   } finally {
     stub.restore()
