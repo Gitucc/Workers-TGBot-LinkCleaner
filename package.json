@@ -6,15 +6,16 @@
   "description": "TGBot LinkCleaner",
   "main": "index.js",
   "scripts": {
-    "test": "npx tsx test.js",
+    "test": "node --test",
     "format": "prettier --write '**/*.{js,css,json,md}'",
     "gen-config": "node scripts/generate-config.js",
-    "deploy": "npm run gen-config && wrangler deploy"
+    "deploy": "npm run gen-config && wrangler deploy",
+    "smoke": "node scripts/smoke.js"
   },
   "author": "YJBeetle <yjbeetle@gmail.com>",
   "license": "MIT",
   "devDependencies": {
     "prettier": "^3.8.1",
-    "wrangler": "^4.61.1"
+    "wrangler": "^4.156.0"
   }
 }
