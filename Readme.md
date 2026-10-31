@@ -1,61 +1,61 @@
-# Workers-TGBot-LinkCleaner 🛡️
+# Workers-TGBot-LinkCleaner
 
-一个基于 Cloudflare Workers + D1 数据库的高效 Telegram 链接清理机器人。
+跑在 Cloudflare Workers 上的 Telegram 链接清理机器人，规则数据放在 D1。
 
-## 🌟 特性
+## 清理流程
 
-- **三级防护架构**：
-  1. **Tier 1 (手动规则)**：针对头部域名（B站、抖音、Twitter等）的高精度深度清理。
-  2. **Tier 2 (AdGuard 智能引擎)**：自动同步并解析 AdGuard URL Tracking Protection 规则库（2400+ 规则），支持通配符域名、路径匹配和正则。
-  3. **Tier 3 (暴力跟随)**：自动追踪 301/302 重定向并递归清理。
-- **高性能**：利用 Cloudflare D1 边缘数据库，规则查询仅需毫秒级。
-- **自动化**：每 3 天自动更新一次 AdGuard 规则库，保持防护能力最前沿。
-- **稳定性保障**：限制单次消息最多处理 10 个链接，防范 Subrequest 额度超限耗尽。
+三层依次执行，前一层的结果交给后一层：
 
-## 🚀 快速部署
+1. **站点规则**（`src/core/rules/list/`）：按域名手写，处理结构特殊的站点，可以换域名、改写路径、只保留指定参数。
+2. **AdGuard 规则**：定期同步 AdGuard 的 URL Tracking Protection 过滤库，解析出约 2900 条 `removeparam` 规则，按域名和路径匹配后删除追踪参数。
+3. **重定向跟随**：对剩下的链接发 HEAD，遇到 3xx 取 `Location` 继续处理，最多 4 层。
 
-### 1. 准备工作
+单条消息最多处理 10 个链接，超过就整条拒绝，不做部分处理。
 
-- 安装 [Wrangler CLI](https://developers.cloudflare.com/workers/wrangler/install-and-update/)。
-- 登录 Cloudflare：`npx wrangler login`。
+## 部署
 
-### 2. 创建数据库
+### 1. 准备
+
+```bash
+npm install
+npx wrangler login
+```
+
+### 2. 建库
 
 ```bash
 npx wrangler d1 create link-cleaner-db
 ```
 
-**重要**：执行后，你会获得一个 `database_id`。
+记下返回的 `database_id`，写入项目根目录的 `.env`：
 
-1.  复制 `wrangler.toml.template` 为 `wrangler.toml`（或运行生成脚本）。
-2.  在项目根目录创建一个 `.env` 文件：
-    ```env
-    D1_DATABASE_ID=你的_database_id
-    # 可选：自定义 Worker 名称 (默认: tgbot-link-cleaner)
-    WORKERS_NAME=your-worker-name
-    ```
-3.  运行配置生成命令：
-    ```bash
-    npm run gen-config
-    ```
+```env
+D1_DATABASE_ID=你的_database_id
+# 可选，默认 tgbot-link-cleaner
+WORKERS_NAME=your-worker-name
+```
 
-### 3. 初始化数据库
+生成 `wrangler.toml`：
+
+```bash
+npm run gen-config
+```
+
+### 3. 建表
 
 ```bash
 npx wrangler d1 execute link-cleaner-db --file=./schema.sql
 ```
 
-### 4. 设置 Secret
+### 4. 设置密钥
 
 ```bash
-# 必须设置：机器人 Token
+# 必填
 npx wrangler secret put TG_BOT_TOKEN
 
-# 推荐设置：管理密钥 (用于触发规则更新，如果不设置则默认使用 TG_BOT_TOKEN)
+# 建议设置，与 TG_BOT_TOKEN 不同；不设则回退用 TG_BOT_TOKEN
 npx wrangler secret put ADMIN_KEY
 ```
-
-输入你的 Telegram Bot Token 和管理密钥。
 
 ### 5. 部署
 
@@ -63,109 +63,93 @@ npx wrangler secret put ADMIN_KEY
 npm run deploy
 ```
 
-此命令会自动先根据 `.env` 生成 `wrangler.toml`，然后再执行部署。
+### 6. 注册 webhook
 
-### 💡 重要：数据初始化
-
-部署成功后，你的数据库是空的。
-
-- **GitHub Actions 用户**：无需手动操作，部署脚本会自动触发规则更新。
-- **手动部署用户**：你必须手动执行以下命令（或等待 3 天后的 Cron 触发）：
-
-请执行以下命令（替换为你自己的 Worker 域名）：
+这一步不能跳过，不注册机器人收不到任何消息：
 
 ```bash
-curl -X POST https://your-worker.workers.dev/update-rules -H "X-Admin-Key: <YOUR_ADMIN_KEY_OR_TG_BOT_TOKEN>"
+curl https://your-worker.workers.dev/TGBotCmd/setWebhook \
+  -H "X-Admin-Key: <你的 ADMIN_KEY>"
 ```
 
-## 🛠️ 手搓自定义规则 (Tier 1)
+它会把你部署地址下的 `/webhook` 注册给 Telegram，同时带上由 `TG_BOT_TOKEN` 派生出的 `secret_token`。之后每个 update 都必须带匹配的 `X-Telegram-Bot-Api-Secret-Token`，否则一律 401。
 
-Tier 1 规则拥有最高优先级，适合处理结构复杂或需要特殊保护的头部网站。你可以在 `src/core/rules/list/` 目录下创建新的 `.js` 文件来添加规则。
+### 7. 灌初始规则
 
-### 1. 域名转换 (host_replace)
+新库是空的，不灌规则就只有站点规则生效：
 
-适用于将短链/特定平台链接转换为标准链接（如 Twitter 转 vxtwitter）。
-
-```javascript
-export default {
-  hostnames: ['x.com', 'twitter.com'], // 快速查找匹配
-  patterns: [/^(www\.)?x\.com$/i], // 正则匹配
-  type: 'host_replace',
-  newHost: 'fxtwitter.com',
-  keepParams: [], // 显式指定为空数组，表示清空所有追踪参数
-}
+```bash
+curl -X POST https://your-worker.workers.dev/update-rules \
+  -H "X-Admin-Key: <你的 ADMIN_KEY>"
 ```
 
-### 2. 精确清理 (param_clean)
+之后靠 Cron 自动更新，触发时间是每月 1、4、7……日的 UTC 03:00。
 
-适用于保留核心参数并删除其他所有干扰项（如淘宝商品页）。
+### 从旧版本升级
 
-```javascript
-export default {
-  hostnames: ['item.taobao.com'],
-  type: 'param_clean',
-  paramMap: { itemIds: 'id' }, // 将 itemIds 自动改名为 id
-  keepParams: ['id'], // 仅保留 id 参数，其余全部删除
-}
+webhook 路径已从 `/<TG_BOT_TOKEN>` 改成 `/webhook`，并启用了 secret 头校验。升级后必须重新执行第 6 步，否则旧 webhook 会因为 401 全部失败。
+
+## 群聊里用不了？
+
+Telegram 默认给所有群内机器人开 Privacy Mode，开启时机器人只收得到点名命令、回复它的消息和它自己发出的内容，普通聊天里的链接根本不会推给它。
+
+两种解法：把机器人设为群管理员，或者到 @BotFather 用 `/setprivacy` 关掉 Privacy Mode 后把它移出群再重新拉进来。
+
+## 运行要求
+
+规则更新需要 50–88ms CPU，超过免费版 10ms 的上限。Cron 每次都会触发，持续超限可能被执行终止，建议跑在付费版上：Cron 触发可用 15 分钟 CPU，手动触发的 HTTP 请求默认 30 秒。
+
+单次调用约 19 次子请求，在免费版 50 次以内。此外单次调用最多 6 条并发出站连接，处理 10 个链接时超出的探测会排队。
+
+## 自定义站点规则
+
+在 `src/core/rules/list/` 新建 `.js` 文件，然后在 `src/core/rules/index.js` 里导入并加进 `rules` 数组，否则不会生效。
+
+`src/core/rules/list/` 下的 `_example.*.js` 是各类规则的样例模板，可以直接照抄。五种类型：
+
+| 类型           | 用途                                                  |
+| -------------- | ----------------------------------------------------- |
+| `host_replace` | 换域名，可配合 `pathReplace` 改写路径                 |
+| `param_clean`  | 只留 `keepParams` 里的参数                            |
+| `dom_extract`  | 抓中间页 HTML，按 `selector` 的第一个捕获组取真实地址 |
+| `get_redirect` | 用 GET 跟随跳转（HEAD 拿不到跳转时用）                |
+| `no_op`        | 完全跳过，不发请求也不改参数                          |
+
+`paramMap`、`keepParams` 均不区分大小写。`host_replace` 不写 `keepParams` 时保留全部参数，写成 `[]` 则清空全部参数。
+
+## GitHub Actions
+
+`publish.yml` 监听 `master`，`publish_dev.yml` 监听 `dev`。在仓库 `Settings → Secrets and variables → Actions` 里配：
+
+| 名称                 | 类型     | 说明                  |
+| -------------------- | -------- | --------------------- |
+| `CF_API_TOKEN`       | Secret   | 需要 Workers 部署权限 |
+| `CF_ACCOUNT_ID`      | Secret   | Cloudflare 账户 ID    |
+| `TG_BOT_TOKEN`       | Secret   | 生产环境 Bot Token    |
+| `TG_BOT_TOKEN_DEV`   | Secret   | dev 环境 Bot Token    |
+| `ADMIN_KEY`          | Secret   | 触发规则更新的密钥    |
+| `D1_DATABASE_ID`     | Secret   | 生产库 ID             |
+| `D1_DATABASE_ID_DEV` | Secret   | dev 库 ID             |
+| `WORKERS_NAME`       | Variable | 生产 Worker 名称      |
+
+流水线在部署后会调一次 `/update-rules` 并校验 HTTP 200，失败会中断。
+
+## 开发
+
+```bash
+npm test        # 单元测试，不联网
+npm run smoke   # 联网冒烟，打真实站点，人工看输出
+npm run format  # prettier
 ```
 
-### 3. 内容提取 (dom_extract)
+## 技术栈
 
-适用于需要访问网页 HTML 才能获取真实地址的中间跳转页。
+Cloudflare Workers + D1，纯 ESM，无框架依赖。
 
-```javascript
-export default {
-  hostnames: ['m.tb.cn'],
-  type: 'dom_extract',
-  // 第一个捕获组 [1] 必须是目标 URL
-  selector: /var\s+url\s*=\s*['"]([^'"]+)['"]/,
-}
-```
+## 致谢
 
-### 4. 注册规则 (重要)
+规则数据来自 [AdGuard FiltersRegistry](https://github.com/AdguardTeam/FiltersRegistry) 的 `filter_17_TrackParam/filter.txt`（General tracking parameters list）。
 
-创建好规则文件后，你必须在 `src/core/rules/index.js` 中手动导入并将其加入到 `rules` 数组中，否则规则不会生效：
+## 协议
 
-```javascript
-import myNewRule from './list/my-rule.com.js'
-
-export const rules = [
-  // ... 其他规则
-  myNewRule,
-]
-```
-
-> **提示**：所有参数匹配（`paramMap`, `keepParams`）均不区分大小写。对于 `host_replace` 类型，若不定义 `keepParams` 则默认保留所有参数。
-
-## 🤖 自动化部署 (GitHub Actions)
-
-本项目已配置 GitHub Actions。当你推送到 `main` 或 `master` 分支时，会自动触发部署。
-
-### 准备工作
-
-在 GitHub 仓库的 `Settings -> Secrets and variables -> Actions` 中添加以下 Secrets：
-
-1. `CF_API_TOKEN`: 你的 Cloudflare API Token (需具备 Workers 部署权限)。
-2. `CF_ACCOUNT_ID`: 你的 Cloudflare 账户 ID。
-3. `TG_BOT_TOKEN`: 你的 Telegram Bot Token。
-4. `ADMIN_KEY`: 用于触发规则更新的管理密钥（建议与 `TG_BOT_TOKEN` 不同）。
-5. `D1_DATABASE_ID`: 你的 D1 数据库 ID (从步骤 2 获取)。
-6. `WORKERS_NAME` (Variables): 可选，自定义 Worker 名称。
-
-## 🛠️ 技术栈
-
-- **Runtime**: Cloudflare Workers
-- **Database**: Cloudflare D1
-- **Framework**: 原生 JS (ES Modules)
-- **Data Source**: [AdGuard Tracking Filters](https://github.com/AdguardTeam/FiltersRegistry)
-
-## 🙏 致谢
-
-特别感谢 [AdGuard](https://adguard.com/) 提供的开源跟踪保护过滤器。本项目集成了 [AdguardTeam/FiltersRegistry](https://github.com/AdguardTeam/FiltersRegistry) 中的 `General tracking parameters list` 规则库（路径为 `filter_17_TrackParam/filter.txt`），为链接清理提供了强大的数据支持。
-
-## 📄 开源协议
-
-- **项目代码**: 本仓库中的逻辑代码采用 [MIT License](LICENSE) 授权。
-- **规则数据**: 集成的 AdGuard 规则库遵循其原始的 [GNU GPL v3.0 License](https://github.com/AdguardTeam/AdguardFilters/blob/master/LICENSE)。
-
-MIT.
+项目代码 [MIT License](LICENSE)。集成的 AdGuard 规则库遵循其原始 [GNU GPL v3.0](https://github.com/AdguardTeam/AdguardFilters/blob/master/LICENSE)。
