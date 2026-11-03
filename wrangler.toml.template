@@ -24,6 +24,6 @@ binding = "DB"
 database_name = "link-cleaner-db"
 database_id = "D1_DATABASE_ID_PLACEHOLDER"
 
-# 规则定时更新：每月 1、4、7……日的 UTC 03:00 触发。
+# 规则定时更新：UTC 03:00，每 3 天一次；跨月回到 1 号重新计数。
 [triggers]
 crons = ["0 3 */3 * *"]

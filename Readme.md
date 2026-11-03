@@ -83,7 +83,7 @@ curl -X POST https://your-worker.workers.dev/update-rules \
   -H "X-Admin-Key: <你的 ADMIN_KEY>"
 ```
 
-之后靠 Cron 自动更新，触发时间是每月 1、4、7……日的 UTC 03:00。
+之后靠 Cron 自动更新，每 3 天在 UTC 03:00 跑一次。跨月时日期回到 1 号重新计数，所以月初那次可能只隔 1 天。
 
 ### 从旧版本升级
 
