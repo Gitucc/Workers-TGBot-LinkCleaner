@@ -1,10 +1,9 @@
 import { extractLinks } from '../../shared/links.js'
-import { processLink } from '../../core/processLink.js'
+import { cleanLinks, MAX_LINKS } from '../utils/cleanLinks.js'
 import { answerInlineQuery, escapeHtml } from '../utils/telegram.js'
 import * as t from '../texts.js'
 
-const MAX_QUERY_LENGTH = 250
-const MAX_LINKS = 10
+const MAX_QUERY_LENGTH = 256
 
 function buildArticle({ id, title, description, messageText, thumbnail }) {
   const article = {
@@ -44,7 +43,7 @@ export async function handleInlineQuery(inlineQuery, env) {
   const links = extractLinks(query)
 
   try {
-    if (query.length >= MAX_QUERY_LENGTH) {
+    if (query.length > MAX_QUERY_LENGTH) {
       await reply(
         token,
         inlineQuery,
@@ -89,17 +88,7 @@ export async function handleInlineQuery(inlineQuery, env) {
       return
     }
 
-    const results = await Promise.all(
-      links.map(async (raw) => {
-        try {
-          return { raw, cleaned: await processLink(raw, env.DB), error: null }
-        } catch (error) {
-          console.error('内联链接解析失败:', raw, error)
-          return { raw, cleaned: raw, error }
-        }
-      }),
-    )
-    const failed = results.filter((result) => result.error).length
+    const { results, failed } = await cleanLinks(links, env)
 
     const rebuilt = rebuildQuery(query, results)
     const changed = rebuilt !== query

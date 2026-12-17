@@ -13,17 +13,16 @@ async function alert(token, callbackQuery, message) {
 
 function toggleParam(currentUrl, originalUrl, param) {
   const next = new URL(currentUrl)
-  const params = new URLSearchParams(next.search)
+  const params = next.searchParams
 
   if (params.has(param)) {
     params.delete(param)
   } else {
-    const originalValue = new URL(originalUrl).searchParams.get(param)
-    if (originalValue !== null) params.append(param, originalValue)
+    for (const value of new URL(originalUrl).searchParams.getAll(param)) {
+      params.append(param, value)
+    }
   }
 
-  params.sort()
-  next.search = params.toString()
   return next.toString()
 }
 
@@ -43,25 +42,24 @@ export async function handleCallbackQuery(callbackQuery, env) {
       return
     }
 
-    const originalLinks = extractLinks(message.reply_to_message?.text ?? '')
-    if (originalLinks.length === 0) {
+    const original = message.reply_to_message
+    const [originalLink] = extractLinks(original?.text, original?.entities)
+    if (!originalLink) {
       await alert(token, callbackQuery, t.CALLBACK_NO_LINKS)
       return
     }
 
-    // 先应答，客户端才会收起进度条；之后的编辑失败只能记日志。
+    // 先应答，客户端才会收起进度条。
     await answerCallbackQuery(token, { callbackQueryId: callbackQuery.id })
 
     const param = data.slice(CALLBACK_PREFIX.length)
-    const [currentUrl, ...context] = message.text.split('\n\n')
-    const updated = toggleParam(currentUrl, originalLinks[0], param)
-    const body =
-      context.length > 0 ? `${updated}\n\n${context.join('\n\n')}` : updated
+    const [currentUrl] = message.text.split('\n\n', 1)
+    const updated = toggleParam(currentUrl, originalLink, param)
 
     await editMessageText(token, {
       chatId: message.chat.id,
       messageId: message.message_id,
-      text: body,
+      text: updated + message.text.slice(currentUrl.length),
       replyMarkup: message.reply_markup,
     })
   } catch (error) {

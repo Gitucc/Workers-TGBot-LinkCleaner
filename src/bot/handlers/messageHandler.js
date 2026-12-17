@@ -1,49 +1,46 @@
 import { extractLinks } from '../../shared/links.js'
-import { processLink, LinkResolveError } from '../../core/processLink.js'
+import { LinkResolveError } from '../../core/processLink.js'
+import { cleanLinks, MAX_LINKS } from '../utils/cleanLinks.js'
 import { sendMessage } from '../utils/telegram.js'
 import { buildParamKeyboard } from '../utils/keyboard.js'
 import * as t from '../texts.js'
 
-const MAX_LINKS = 10
+// Telegram 文本上限 4096，留 96 字符余量；按整行丢，不切字符串。
+const MAX_TEXT_LENGTH = 4000
+
+function composeLines(lines, notices = []) {
+  const kept = [...lines]
+  const build = () => {
+    const tail =
+      kept.length < lines.length ? [t.TRUNCATED_NOTICE, ...notices] : notices
+    return [kept.join('\n'), ...tail].join('\n\n')
+  }
+
+  while (kept.length > 1 && build().length > MAX_TEXT_LENGTH) kept.pop()
+
+  const text = build()
+  if (text.length <= MAX_TEXT_LENGTH) return text
+
+  const solo = kept.join('\n')
+  return solo.length <= MAX_TEXT_LENGTH ? solo : t.TRUNCATED_NOTICE
+}
 
 function isPrivate(chat) {
   return chat.type === 'private'
 }
 
-function hostOf(link) {
-  try {
-    return new URL(link).hostname
-  } catch {
-    return null
-  }
-}
-
-function isChanged(original, cleaned) {
-  try {
-    const before = new URL(original)
-    const after = new URL(cleaned)
-    return before.href.replace(/\/$/, '') !== after.href.replace(/\/$/, '')
-  } catch {
-    return original !== cleaned
-  }
-}
-
-async function cleanOne(link, env) {
-  try {
-    return { url: await processLink(link, env.DB), error: null }
-  } catch (error) {
-    console.error('链接解析失败:', link, error)
-    return { url: link, error }
-  }
+function isChanged(before, after) {
+  return before.href.replace(/\/$/, '') !== after.href.replace(/\/$/, '')
 }
 
 function failureNotice(error) {
-  return error instanceof LinkResolveError
+  return error instanceof LinkResolveError &&
+    error.cause?.name === 'TimeoutError'
     ? t.SHORT_LINK_TIMEOUT
     : t.LINK_FAILED
 }
 
-async function replySingle(chat, messageId, rawLink, result, env) {
+async function replySingle(chat, messageId, result, env) {
   const token = env.TG_BOT_TOKEN
 
   if (result.error) {
@@ -55,9 +52,9 @@ async function replySingle(chat, messageId, rawLink, result, env) {
     return
   }
 
-  const cleanedUrl = result.url
-
-  if (!isChanged(rawLink, cleanedUrl)) {
+  const original = new URL(result.raw)
+  const cleaned = new URL(result.cleaned)
+  if (!isChanged(original, cleaned)) {
     if (isPrivate(chat)) {
       await sendMessage(token, {
         chatId: chat.id,
@@ -67,13 +64,10 @@ async function replySingle(chat, messageId, rawLink, result, env) {
     return
   }
 
-  const rawParams = [...new URL(rawLink).searchParams.keys()]
-  const canPick = rawParams.length > 0 && hostOf(cleanedUrl) === hostOf(rawLink)
-
   const notices = []
   let replyMarkup = null
-  if (canPick) {
-    const { markup, skipped } = buildParamKeyboard(rawParams)
+  if (original.search && original.hostname === cleaned.hostname) {
+    const { markup, skipped } = buildParamKeyboard(original.searchParams.keys())
     replyMarkup = markup
     if (markup) notices.push(t.PARAM_PICKER_HINT)
     if (skipped.length > 0) notices.push(t.paramsTooLongNotice(skipped))
@@ -81,22 +75,17 @@ async function replySingle(chat, messageId, rawLink, result, env) {
 
   await sendMessage(token, {
     chatId: chat.id,
-    text:
-      notices.length > 0
-        ? `${cleanedUrl}\n\n${notices.join('\n\n')}`
-        : cleanedUrl,
+    text: composeLines([result.cleaned], notices),
     replyMarkup,
     replyToMessageId: messageId,
   })
 }
 
-async function replyMany(chat, messageId, rawLinks, results, env) {
-  const failed = results.filter((result) => result.error).length
-  const lines = rawLinks.map((link, index) => {
-    const result = results[index]
-    return !result.error && isChanged(link, result.url) ? result.url : link
-  })
-  const changed = lines.some((line, index) => line !== rawLinks[index])
+async function replyMany(chat, messageId, results, failed, env) {
+  const lines = results.map(({ raw, cleaned }) =>
+    isChanged(new URL(raw), new URL(cleaned)) ? cleaned : raw,
+  )
+  const changed = lines.some((line, index) => line !== results[index].raw)
 
   if (!changed && failed === 0) {
     if (isPrivate(chat)) {
@@ -115,13 +104,16 @@ async function replyMany(chat, messageId, rawLinks, results, env) {
 
   await sendMessage(env.TG_BOT_TOKEN, {
     chatId: chat.id,
-    text: [lines.join('\n'), ...notices].join('\n\n'),
+    text: composeLines(lines, notices),
     replyToMessageId: messageId,
   })
 }
 
-async function handleLinks({ chat, message_id: messageId, text }, env) {
-  const links = extractLinks(text)
+async function handleLinks(
+  { chat, message_id: messageId, text, entities },
+  env,
+) {
+  const links = extractLinks(text, entities)
 
   if (links.length === 0) {
     if (isPrivate(chat)) {
@@ -139,17 +131,23 @@ async function handleLinks({ chat, message_id: messageId, text }, env) {
     return
   }
 
-  const results = await Promise.all(links.map((link) => cleanOne(link, env)))
+  const { results, failed } = await cleanLinks(links, env)
 
   if (links.length === 1) {
-    await replySingle(chat, messageId, links[0], results[0], env)
+    await replySingle(chat, messageId, results[0], env)
     return
   }
-  await replyMany(chat, messageId, links, results, env)
+  await replyMany(chat, messageId, results, failed, env)
 }
 
 async function handleCommand({ chat, text: rawText }, env) {
-  const command = rawText.split(' ')[0].slice(1).split('@')[0].toLowerCase()
+  const [name, mention] = rawText.split(' ')[0].slice(1).split('@')
+  const selfName = (env.BOT_NAME ?? '').toLowerCase()
+
+  // /cmd@OtherBot 也会送到本 bot。
+  if (mention && mention.toLowerCase() !== selfName) return
+
+  const command = name.toLowerCase()
 
   const token = env.TG_BOT_TOKEN
 

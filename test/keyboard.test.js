@@ -32,6 +32,15 @@ test('空参数不产生键盘也不产生告警', () => {
   assert.deepEqual(skipped, [])
 })
 
+test('重复参数只生成一个按钮或一条超长提示', () => {
+  const long = 'x'.repeat(70)
+  const { markup, skipped } = buildParamKeyboard(['tag', long, 'tag', long])
+  assert.deepEqual(markup.inline_keyboard.flat(), [
+    { text: 'tag', callback_data: 'keep:tag' },
+  ])
+  assert.deepEqual(skipped, [long])
+})
+
 test('按宽度分行', () => {
   const { markup } = buildParamKeyboard(['aaaa', 'bbbb', 'cccc'], 10)
   assert.equal(markup.inline_keyboard.length, 2)

@@ -23,6 +23,32 @@ test('中文域名按标签识别', () => {
   ])
 })
 
+test('中文路径、参数和锚点保留原文', () => {
+  const map = 'https://map.baidu.com/?from=share&wd=台北'
+  const file = 'https://example.com/文档/说明.html#章节'
+  assert.deepEqual(extractLinks(`看看${map}，还有${file}。`), [map, file])
+})
+
+test('Telegram URL 实体按 UTF-16 偏移提取，保留链接内标点并排除后续文字', () => {
+  const first = 'https://a.com/中文（标题）'
+  const second = 'https://b.com/文档'
+  const text = `👍${first}看这里 ${second}请查收`
+  const entities = [first, second].map((link) => ({
+    type: 'url',
+    offset: text.indexOf(link),
+    length: link.length,
+  }))
+  assert.deepEqual(extractLinks(text, entities), [first, second])
+})
+
+test('非链接实体不影响普通文本里的 HTTP 链接', () => {
+  const link = 'https://example.com/中文'
+  assert.deepEqual(
+    extractLinks(`看 ${link}`, [{ type: 'bold', offset: 0, length: 1 }]),
+    [link],
+  )
+})
+
 test('中文句子里的多条链接不被粘连', () => {
   assert.deepEqual(extractLinks('看看https://a.com/x和https://b.com/y'), [
     'https://a.com/x',

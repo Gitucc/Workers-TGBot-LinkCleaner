@@ -1,4 +1,4 @@
-const CALLBACK_PREFIX = 'keep:'
+export const CALLBACK_PREFIX = 'keep:'
 const MAX_CALLBACK_BYTES = 64
 
 const encoder = new TextEncoder()
@@ -7,13 +7,12 @@ function fitsCallback(param) {
   return encoder.encode(CALLBACK_PREFIX + param).length <= MAX_CALLBACK_BYTES
 }
 
-// callback_data 超过 64 字节时 Telegram 会连整条 reply_markup 一起拒掉，
-// 所以放不进按钮的参数要单独返回，由调用方提示用户。
+// callback_data 上限 64 字节，超了整条 reply_markup 会被拒。
 export function buildParamKeyboard(params, maxRowWidth = 32) {
   const usable = []
   const skipped = []
 
-  for (const param of params) {
+  for (const param of new Set(params)) {
     if (fitsCallback(param)) usable.push(param)
     else skipped.push(param)
   }
@@ -59,5 +58,3 @@ export function buildParamKeyboard(params, maxRowWidth = 32) {
 
   return { markup, skipped }
 }
-
-export { CALLBACK_PREFIX }

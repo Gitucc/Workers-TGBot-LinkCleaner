@@ -1,12 +1,11 @@
 const API_BASE = 'https://api.telegram.org'
 
 export class TelegramError extends Error {
-  constructor(method, status, description, retryAfter) {
+  constructor(method, status, description) {
     super(`${method} 调用失败 (${status}): ${description ?? '未知错误'}`)
     this.name = 'TelegramError'
     this.method = method
     this.status = status
-    this.retryAfter = retryAfter ?? null
   }
 }
 
@@ -20,7 +19,7 @@ export function escapeHtml(text) {
     .replace(/'/g, '&#039;')
 }
 
-async function callApi(method, payload, token) {
+export async function callApi(method, payload, token) {
   if (!token) throw new TelegramError(method, 0, 'TG_BOT_TOKEN 未配置')
 
   const response = await fetch(`${API_BASE}/bot${token}/${method}`, {
@@ -31,12 +30,7 @@ async function callApi(method, payload, token) {
 
   const body = await response.json().catch(() => null)
   if (!response.ok || !body?.ok) {
-    throw new TelegramError(
-      method,
-      response.status,
-      body?.description,
-      body?.parameters?.retry_after,
-    )
+    throw new TelegramError(method, response.status, body?.description)
   }
 
   return body.result
@@ -54,7 +48,10 @@ export async function sendMessage(
 ) {
   const payload = { chat_id: chatId, ...renderText(text, format) }
   if (replyToMessageId) {
-    payload.reply_parameters = { message_id: replyToMessageId }
+    payload.reply_parameters = {
+      message_id: replyToMessageId,
+      allow_sending_without_reply: true,
+    }
   }
   if (replyMarkup) payload.reply_markup = replyMarkup
   return callApi('sendMessage', payload, token)
@@ -90,7 +87,6 @@ export async function answerInlineQuery(token, params) {
     'answerInlineQuery',
     {
       inline_query_id: params.inlineQueryId,
-      // 结果每次都现算，缓存住用户就会看到旧链接。
       cache_time: 0,
       results: params.results,
     },
@@ -107,5 +103,3 @@ export async function deriveWebhookSecret(token) {
     .map((byte) => byte.toString(16).padStart(2, '0'))
     .join('')
 }
-
-export { callApi }

@@ -9,28 +9,28 @@ export const WELCOME = `
 ⚠️ <b>注意</b>：单条消息<b>最多处理 10 条链接</b>。
 
 <b>使用方法：</b>
-把带链接的文字直接发给我，我回一条清理干净的链接。
+把带链接的文字直接发给我，我回你清理干净的链接。
 `
 
 export function helpText(botName) {
   return `
 📖 <b>功能指南与示例</b>
 
-清理分三层依次进行：站点规则、AdGuard 追踪参数库、重定向跟随。
+清理会用到站点规则、通用追踪参数库和重定向跟随。
 
 ✨ <b>主要功能：</b>
 1. <b>基础清理</b>：移除 URL 里多余的 <code>utm_source</code>、<code>spm</code> 等追踪标识。
 2. <b>平台转换</b>：把 Twitter/X 换成 fixupx，TG 就能出预览。
-3. <b>手动微调</b>：清理后可以用下方按钮保留或移除某个参数。
+3. <b>手动微调</b>：单条链接、且没换域名时，可以用下方按钮保留或移除某个参数。
 4. <b>内联模式</b>：在任何聊天里输入 <code>@${botName} [链接]</code>，清理完直接发送。
 
-📝 <b>支持示例：</b>
+📝 <b>常见平台：</b>
 • <b>电商</b>：淘宝、天猫、京东、拼多多、闲鱼
 • <b>短视频</b>：抖音、快手、小红书、TikTok
 • <b>社交/视频</b>：B站 (b23.tv)、微博、YouTube、Twitter
 • <b>其他</b>：酷安、高德地图等
 
-💡 <b>提示</b>：一次发多条链接（最多 10 条）时，我会逐条处理再汇总返回。
+💡 <b>提示</b>：一次发多条链接时，我会逐条处理再汇总返回。
 `
 }
 
@@ -43,7 +43,7 @@ export const NO_CLEAN_NEEDED =
 export function paramsTooLongNotice(params) {
   const shown = params.slice(0, 5).join('、')
   const rest = params.length > 5 ? ` 等 ${params.length} 个` : ''
-  return `⚠️ 这些参数名超过 64 字节，Telegram 不允许做成按钮：${shown}${rest}。要调整它们请手动改链接。`
+  return `⚠️ 这些参数名太长（加上前缀超过 64 字节），Telegram 不允许做成按钮：${shown}${rest}。要调整它们请手动改链接。`
 }
 
 export const PARAM_PICKER_HINT =
@@ -60,6 +60,9 @@ export function someLinksFailed(count) {
   return `⚠️ 有 ${count} 条链接没能处理，可以单独重发。`
 }
 
+export const TRUNCATED_NOTICE =
+  '✂️ 结果太长，超出上限的部分先截掉了，剩下的分开发吧～'
+
 export function tooManyLinks(limit) {
   return `⚠️ 单次最多只能处理 ${limit} 条链接，拆开发吧～`
 }
@@ -68,7 +71,7 @@ export const CALLBACK_NO_MESSAGE =
   '⚠️ 无法找到原始消息（可能已被删除），无法恢复参数。'
 export const CALLBACK_NO_LINKS = '⚠️ 原始消息中未包含链接。'
 
-export const INLINE_TOO_LONG_TITLE = '⚠️ 链接过长被截断'
+export const INLINE_TOO_LONG_TITLE = '⚠️ 链接太长，内联模式放不下'
 export const INLINE_TOO_LONG_DESCRIPTION =
   'Telegram 限制内联查询长度 (256字符)，请切换到私聊发送。'
 export const INLINE_TOO_LONG_MESSAGE =

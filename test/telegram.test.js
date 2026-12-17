@@ -27,7 +27,10 @@ test('sendMessage 用 reply_parameters 表达回复关系', async () => {
   try {
     await sendMessage('t', { chatId: 1, text: 'hi', replyToMessageId: 5 })
     const { payload } = stub.calls[0]
-    assert.deepEqual(payload.reply_parameters, { message_id: 5 })
+    assert.deepEqual(payload.reply_parameters, {
+      message_id: 5,
+      allow_sending_without_reply: true,
+    })
     assert.equal('reply_to_message_id' in payload, false)
   } finally {
     stub.restore()
@@ -90,12 +93,11 @@ test('answerInlineQuery 透传结果', async () => {
   }
 })
 
-test('接口报错时抛出 TelegramError 并带上 retry_after', async () => {
+test('接口报错时抛出 TelegramError 并保留状态码', async () => {
   const stub = stubTelegram({
     ok: false,
     status: 429,
     description: 'Too Many Requests',
-    parameters: { retry_after: 12 },
   })
   try {
     await assert.rejects(
@@ -103,7 +105,7 @@ test('接口报错时抛出 TelegramError 并带上 retry_after', async () => {
       (error) => {
         assert.ok(error instanceof TelegramError)
         assert.equal(error.status, 429)
-        assert.equal(error.retryAfter, 12)
+        assert.equal(error.method, 'sendMessage')
         return true
       },
     )

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { handleMessage } from '../src/bot/handlers/messageHandler.js'
 import { handleCallbackQuery } from '../src/bot/handlers/callbackQueryHandler.js'
 import { handleInlineQuery } from '../src/bot/handlers/inlineQueryHandler.js'
+import { TRUNCATED_NOTICE } from '../src/bot/texts.js'
 
 function stubFetch() {
   const calls = []
@@ -38,7 +39,10 @@ test('超过上限的链接直接拒绝且不发起请求', async () => {
     )
     assert.equal(stub.calls.length, 1)
     assert.match(stub.calls[0].text, /最多只能处理 10 条链接/)
-    assert.deepEqual(stub.calls[0].reply_parameters, { message_id: 9 })
+    assert.deepEqual(stub.calls[0].reply_parameters, {
+      message_id: 9,
+      allow_sending_without_reply: true,
+    })
   } finally {
     stub.restore()
   }
@@ -57,9 +61,118 @@ test('单条链接清理后回发并带上回复关系', async () => {
     )
     assert.equal(stub.calls.length, 1)
     assert.equal(stub.calls[0].text, 'https://fixupx.com/a/status/1')
-    assert.deepEqual(stub.calls[0].reply_parameters, { message_id: 4 })
+    assert.deepEqual(stub.calls[0].reply_parameters, {
+      message_id: 4,
+      allow_sending_without_reply: true,
+    })
   } finally {
     stub.restore()
+  }
+})
+
+test('按 Telegram URL 实体保留中文查询词，排除链接外的文字', async () => {
+  const stub = stubFetch()
+  const link = 'https://map.baidu.com/?from=share&wd=台北'
+  try {
+    await handleMessage(
+      {
+        text: `📍${link}见`,
+        entities: [{ type: 'url', offset: 2, length: link.length }],
+        chat: { id: 1, type: 'private' },
+        message_id: 4,
+      },
+      env,
+    )
+    assert.equal(
+      stub.calls[0].text.split('\n')[0],
+      'https://map.baidu.com/?wd=%E5%8F%B0%E5%8C%97',
+    )
+  } finally {
+    stub.restore()
+  }
+})
+
+test('到达整批时限时取消慢请求，保留成功结果和未完成的原链接', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const replies = []
+  let attempts = 0
+  let pendingSignal
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    if (init.body) {
+      replies.push(JSON.parse(init.body))
+      return Response.json({ ok: true })
+    }
+    if (init.method === 'HEAD') return new Response(null)
+    attempts++
+    pendingSignal = init.signal
+    return new Promise((_, reject) => {
+      init.signal.addEventListener('abort', () => reject(init.signal.reason))
+    })
+  })
+  const pending = handleMessage(
+    {
+      text: 'https://x.com/a/status/1 https://3.cn/slow https://example.org/?a=1',
+      chat: { id: 1, type: 'private' },
+      message_id: 7,
+    },
+    {
+      ...env,
+      DB: {
+        prepare: () => ({
+          bind: () => ({ all: () => new Promise(() => {}) }),
+        }),
+      },
+    },
+  )
+  await new Promise(setImmediate)
+  assert.equal(replies.length, 0)
+  t.mock.timers.tick(24_000)
+  await pending
+  assert.equal(pendingSignal.aborted, true)
+  assert.equal(attempts, 1)
+  assert.equal(replies.length, 1)
+  assert.match(replies[0].text, /https:\/\/fixupx.com\/a\/status\/1/)
+  assert.ok(replies[0].text.includes('https://3.cn/slow'))
+  assert.ok(replies[0].text.includes('https://example.org/?a=1'))
+  assert.match(replies[0].text, /2 条链接没能处理/)
+})
+
+test('短链 HTTP 错误和数据库异常均提示失败，日志不含用户链接或异常正文', async (t) => {
+  const replies = []
+  const log = t.mock.method(console, 'error', () => {})
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    if (!init.body) return new Response(null, { status: 503 })
+    replies.push(JSON.parse(init.body))
+    return Response.json({ ok: true })
+  })
+  const broken = {
+    ...env,
+    DB: {
+      prepare() {
+        throw new Error('D1: private-value')
+      },
+    },
+  }
+  const query = 'https://example.com/private-path?token=private-value'
+  for (const text of [
+    'https://3.cn/private-path',
+    'https://e.tb.cn/private-path',
+    query,
+  ]) {
+    await handleMessage(
+      { text, chat: { id: 1, type: 'private' }, message_id: 1 },
+      broken,
+    )
+    assert.match(replies.at(-1).text, /没能处理/)
+    assert.doesNotMatch(replies.at(-1).text, /超时/)
+  }
+  await handleInlineQuery({ id: 'q', query }, broken)
+  const article = replies.at(-1).results[0]
+  assert.match(article.title, /没解析出来/)
+  assert.ok(article.input_message_content.message_text.includes(query))
+  assert.equal(log.mock.callCount(), 4)
+  for (const { arguments: args } of log.mock.calls) {
+    assert.doesNotMatch(args.join(' '), /private-path|private-value|token=/)
   }
 })
 
@@ -208,7 +321,7 @@ test('短链解析超时时明确告知用户', async () => {
         json: async () => ({ ok: true, result: {} }),
       }
     }
-    throw new Error('连接超时')
+    throw new DOMException('连接超时', 'TimeoutError')
   }
 
   try {
@@ -222,13 +335,16 @@ test('短链解析超时时明确告知用户', async () => {
     )
     assert.equal(calls.length, 1)
     assert.match(calls[0].text, /短链解析超时/)
-    assert.deepEqual(calls[0].reply_parameters, { message_id: 5 })
+    assert.deepEqual(calls[0].reply_parameters, {
+      message_id: 5,
+      allow_sending_without_reply: true,
+    })
   } finally {
     globalThis.fetch = original
   }
 })
 
-test('dom_extract 解析失败时同样给出超时提示', async () => {
+test('dom_extract 请求超时时同样给出超时提示', async () => {
   const calls = []
   const original = globalThis.fetch
   globalThis.fetch = async (url, init) => {
@@ -241,7 +357,7 @@ test('dom_extract 解析失败时同样给出超时提示', async () => {
         json: async () => ({ ok: true, result: {} }),
       }
     }
-    throw new Error('连接超时')
+    throw new DOMException('连接超时', 'TimeoutError')
   }
 
   try {
@@ -351,5 +467,83 @@ test('内联部分失败时保留成功的清理结果', async () => {
     assert.match(text, /没能处理/)
   } finally {
     globalThis.fetch = original
+  }
+})
+
+test('十条超长链接时压到 4000 字符内并提示分开发送', async () => {
+  const stub = stubFetch()
+  const links = Array.from(
+    { length: 10 },
+    () => `https://x.com/status/${'a'.repeat(679)}`,
+  )
+  try {
+    await handleMessage(
+      {
+        text: links.join(' '),
+        chat: { id: 1, type: 'private' },
+        message_id: 8,
+      },
+      env,
+    )
+    const { text } = stub.calls[0]
+    assert.ok(text.length <= 4000)
+    assert.ok(text.includes(TRUNCATED_NOTICE))
+    assert.ok(text.startsWith('https://fixupx.com/status/'))
+  } finally {
+    stub.restore()
+  }
+})
+
+test('命令 @ 后缀不是本 bot 时保持沉默', async () => {
+  const stub = stubFetch()
+  try {
+    await handleMessage(
+      {
+        text: '/start@OtherBot',
+        chat: { id: 1, type: 'group' },
+        message_id: 1,
+      },
+      env,
+    )
+    assert.equal(stub.calls.length, 0)
+
+    await handleMessage(
+      {
+        text: '/start@OtherBot',
+        chat: { id: 1, type: 'private' },
+        message_id: 1,
+      },
+      env,
+    )
+    assert.equal(stub.calls.length, 0)
+
+    await handleMessage(
+      {
+        text: '/start@DemoBot',
+        chat: { id: 1, type: 'private' },
+        message_id: 1,
+      },
+      env,
+    )
+    assert.equal(stub.calls.length, 1)
+  } finally {
+    stub.restore()
+  }
+})
+
+test('未配置 BOT_NAME 时带 @ 的命令一律不响应', async () => {
+  const stub = stubFetch()
+  try {
+    await handleMessage(
+      {
+        text: '/start@DemoBot',
+        chat: { id: 1, type: 'private' },
+        message_id: 1,
+      },
+      { TG_BOT_TOKEN: 'test-token' },
+    )
+    assert.equal(stub.calls.length, 0)
+  } finally {
+    stub.restore()
   }
 })
