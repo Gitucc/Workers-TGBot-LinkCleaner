@@ -7,11 +7,6 @@ export default {
     'fixupx.com',
     'www.fixupx.com',
   ],
-  patterns: [
-    /^(www\.)?fxtwitter\.com$/i,
-    /^(www\.)?vxtwitter\.com$/i,
-    /^(www\.)?fixupx\.com$/i,
-  ],
   type: 'param_clean',
   keepParams: [],
 }

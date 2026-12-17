@@ -1,11 +1,8 @@
 /**
- * 主机替换规则
- *
  * 把短链域名换成目标域名，顺带映射或清理参数。
  */
 export default {
   hostnames: ['short.com'],
-  patterns: [/^(www\.)?short\.com$/i],
 
   type: 'host_replace',
   newHost: 'long.com',

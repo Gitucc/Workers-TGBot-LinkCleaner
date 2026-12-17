@@ -1,9 +1,8 @@
 import twitter from './list/twitter.com.js'
 import fixupx from './list/fixupx.com.js'
-import youtube from './list/youtube.com.js'
-import bilibili from './list/bilibili.com.js'
+import youtube, { youtubeShort } from './list/youtube.com.js'
+import bilibili, { biliShort } from './list/bilibili.com.js'
 import etbcn from './list/e.tb.cn.js'
-import taobaoPages from './list/pages-fast.m.taobao.com.js'
 import jd from './list/item.m.jd.com.js'
 import fliggy from './list/outfliggys.m.taobao.com.js'
 import mtbcn from './list/m.tb.cn.js'
@@ -27,9 +26,10 @@ export const rules = [
   twitter,
   fixupx,
   youtube,
+  youtubeShort,
   bilibili,
+  biliShort,
   etbcn,
-  taobaoPages,
   jd,
   fliggy,
   mtbcn,

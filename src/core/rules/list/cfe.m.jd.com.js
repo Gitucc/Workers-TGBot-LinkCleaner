@@ -5,7 +5,6 @@
  */
 export default {
   hostnames: ['cfe.m.jd.com'],
-  patterns: [/cfe\.m\.jd\.com/i],
   type: 'param_extract',
   paramName: 'returnurl',
 }

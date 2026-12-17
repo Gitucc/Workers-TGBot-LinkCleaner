@@ -1,29 +1,15 @@
 import { rules } from './index.js'
 
 const ruleByHostname = new Map()
-const wildcardRules = []
 
 for (const rule of rules) {
-  if (rule.hostnames && rule.hostnames.length > 0) {
-    for (const hostname of rule.hostnames) {
-      ruleByHostname.set(hostname.toLowerCase(), rule)
-    }
-  } else {
-    wildcardRules.push(rule)
+  for (const hostname of rule.hostnames ?? []) {
+    ruleByHostname.set(hostname.toLowerCase(), rule)
   }
 }
 
 export function findRule(hostname) {
-  const host = hostname.toLowerCase()
-  const exact = ruleByHostname.get(host)
-  if (exact) return exact
-
-  for (const rule of wildcardRules) {
-    for (const pattern of rule.patterns ?? []) {
-      if (pattern.test(host)) return rule
-    }
-  }
-  return null
+  return ruleByHostname.get(hostname.toLowerCase()) ?? null
 }
 
 export function matchesPath(rule, url) {
@@ -63,14 +49,23 @@ export function applyRule(url, rule) {
     ]),
   )
 
-  const kept = new URLSearchParams()
-  for (const [name, value] of new URLSearchParams(next.search)) {
+  const before = [...next.searchParams]
+  const after = []
+  for (const [name, value] of before) {
     const effectiveName = rename.get(name.toLowerCase()) ?? name
     if (keepsParam(rule, keepParams, effectiveName.toLowerCase())) {
-      kept.append(effectiveName, value)
+      after.push([effectiveName, value])
     }
   }
-  next.search = kept.toString()
+
+  // 参数没动就别重写 search，URLSearchParams 会改写编码。
+  const same =
+    after.length === before.length &&
+    after.every(([name, value], index) => {
+      const [oldName, oldValue] = before[index]
+      return name === oldName && value === oldValue
+    })
+  if (!same) next.search = new URLSearchParams(after).toString()
 
   return next.toString()
 }

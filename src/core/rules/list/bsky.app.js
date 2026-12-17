@@ -1,6 +1,5 @@
 export default {
   hostnames: ['bsky.app'],
-  patterns: [/^(www\.)?bsky\.app$/i],
 
   pathPattern: /^\/profile\/[^/]+\/post\/[^/]+/i,
 

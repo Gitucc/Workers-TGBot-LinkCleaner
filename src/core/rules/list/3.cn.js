@@ -5,6 +5,5 @@
  */
 export default {
   hostnames: ['3.cn'],
-  patterns: [/^(www\.)?3\.cn$/i],
   type: 'get_redirect',
 }

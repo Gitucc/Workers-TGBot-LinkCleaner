@@ -1,11 +1,8 @@
 /**
- * 参数清理规则
- *
  * 只保留白名单里的参数，其余一律删掉。
  */
 export default {
   hostnames: ['tracker.com'],
-  patterns: [/^(www\.)?tracker\.com$/i],
 
   type: 'param_clean',
 

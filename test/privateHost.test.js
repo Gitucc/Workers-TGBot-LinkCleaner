@@ -37,9 +37,37 @@ test('规范化后的十进制与十六进制回环地址同样拦截', () => {
   assert.equal(blocked('http://0x7f000001/'), true)
 })
 
+test('IPv4 非整字节掩码只拦截各自的地址范围', () => {
+  for (const [last, next] of [
+    ['100.127.255.255', '100.128.0.0'],
+    ['172.31.255.255', '172.32.0.0'],
+    ['198.19.255.255', '198.20.0.0'],
+  ]) {
+    assert.equal(isPrivateHost(last), true)
+    assert.equal(isPrivateHost(next), false)
+  }
+})
+
 test('放过公网地址', () => {
   assert.equal(blocked('http://example.com/'), false)
   assert.equal(blocked('http://8.8.8.8/'), false)
   assert.equal(blocked('http://172.32.0.1/'), false)
   assert.equal(blocked('http://[2001:4860:4860::8888]/'), false)
+})
+
+test('末尾带点的主机不会被绕过', () => {
+  assert.equal(blocked('http://localhost./'), true)
+  assert.equal(blocked('http://127.0.0.1./'), true)
+})
+
+test('保留网段与组播地址一并拦截', () => {
+  for (const url of [
+    'http://192.0.0.1/',
+    'http://198.18.0.1/',
+    'http://224.0.0.1/',
+    'http://255.255.255.255/',
+    'http://[ff02::1]/',
+  ]) {
+    assert.equal(blocked(url), true, url)
+  }
 })
