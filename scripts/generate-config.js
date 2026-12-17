@@ -47,10 +47,12 @@ if (!fs.existsSync(templatePath)) {
 }
 
 const workersName = process.env.WORKERS_NAME || 'tgbot-link-cleaner'
+const botName = process.env.BOT_NAME || ''
 
 let template = fs.readFileSync(templatePath, 'utf8')
 let config = template.replace(/D1_DATABASE_ID_PLACEHOLDER/g, dbId)
 config = config.replace(/WORKERS_NAME_PLACEHOLDER/g, workersName)
+config = config.replace(/BOT_NAME_PLACEHOLDER/g, botName)
 
 fs.writeFileSync(configPath, config)
 console.log('Successfully generated wrangler.toml from wrangler.toml.template')

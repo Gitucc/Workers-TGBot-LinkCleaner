@@ -3,16 +3,12 @@ import { handleTGBotCmd } from './src/bot/handlers/cmdHandler.js'
 import { deriveWebhookSecret } from './src/bot/utils/telegram.js'
 import { updateAdGuardRules } from './src/core/adguard/updater.js'
 import { jsonResponse, textResponse } from './src/shared/respond.js'
+import { isAuthorized, unauthorized } from './src/shared/auth.js'
 
 const WEBHOOK_PATH = '/webhook'
 
-function unauthorized() {
-  return textResponse('Unauthorized\n', 401)
-}
-
 async function handleRuleUpdate(request, env) {
-  const expected = env.ADMIN_KEY || env.TG_BOT_TOKEN
-  if (request.headers.get('X-Admin-Key') !== expected) return unauthorized()
+  if (!isAuthorized(request, env.RULE_UPDATE_KEY)) return unauthorized()
 
   try {
     return jsonResponse(await updateAdGuardRules(env))
@@ -22,8 +18,10 @@ async function handleRuleUpdate(request, env) {
   }
 }
 
-// Telegram 收到非 2xx 会重投同一个 update，所以 secret 校验通过后先回 200，把处理放进 waitUntil。
+// 非 2xx 会被 Telegram 重投，所以先回 200 再处理。
 async function handleWebhook(request, env, ctx) {
+  if (!env.TG_BOT_TOKEN) return unauthorized()
+
   const expected = await deriveWebhookSecret(env.TG_BOT_TOKEN)
   if (request.headers.get('X-Telegram-Bot-Api-Secret-Token') !== expected) {
     return unauthorized()

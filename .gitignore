@@ -5,3 +5,4 @@ dist
 wrangler.toml
 .wrangler
 postmortems/
+.dev.vars

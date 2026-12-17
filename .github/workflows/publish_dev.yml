@@ -13,11 +13,22 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
 
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests
+        run: npm test
+
       - name: Generate wrangler.toml
         run: node scripts/generate-config.js
         env:
           D1_DATABASE_ID: ${{ secrets.D1_DATABASE_ID_DEV }}
           WORKERS_NAME: tgbot-link-cleaner-dev
+          BOT_NAME: ${{ vars.BOT_NAME_DEV }}
 
       - name: Deploy to Cloudflare Workers
         id: deploy
@@ -27,30 +38,19 @@ jobs:
           accountId: ${{ secrets.CF_ACCOUNT_ID }}
           secrets: |
             TG_BOT_TOKEN
+            ADMIN_KEY
+            RULE_UPDATE_KEY
         env:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN_DEV }}
+          ADMIN_KEY: ${{ secrets.ADMIN_KEY_DEV }}
+          RULE_UPDATE_KEY: ${{ secrets.RULE_UPDATE_KEY_DEV }}
 
       - name: Initialize AdGuard Rules
         if: success()
         env:
-           DEPLOY_URL: ${{ steps.deploy.outputs.deployment-url }}
-           ADMIN_KEY: ${{ secrets.TG_BOT_TOKEN_DEV }}
+          DEPLOY_URL: ${{ steps.deploy.outputs.deployment-url }}
+          RULE_UPDATE_KEY: ${{ secrets.RULE_UPDATE_KEY_DEV }}
         run: |
-          if [ -z "$DEPLOY_URL" ]; then
-            echo "::warning::Deployment URL is empty. Skipping rule update."
-            exit 0
-          fi
-          
           echo "Waiting for deployment to propagate..."
           sleep 10
-          
-          echo "Triggering rule update at ${DEPLOY_URL}/update-rules"
-          response=$(curl -s -w "%{http_code}" -o /dev/null -X POST "${DEPLOY_URL}/update-rules" \
-            -H "X-Admin-Key: ${ADMIN_KEY}")
-            
-          if [ "$response" -ne 200 ]; then
-             echo "::error::Rule update failed with status code $response"
-             exit 1
-          else
-             echo "Rule update triggered successfully."
-          fi
+          node scripts/initialize-rules.js

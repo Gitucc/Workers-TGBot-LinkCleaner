@@ -1,18 +1,11 @@
 import { callApi, deriveWebhookSecret } from '../utils/telegram.js'
 import { jsonResponse, textResponse } from '../../shared/respond.js'
+import { isAuthorized, unauthorized } from '../../shared/auth.js'
 
 const WEBHOOK_PATH = '/webhook'
 
-function isAuthorized(request, env) {
-  const expected = env.ADMIN_KEY || env.TG_BOT_TOKEN
-  if (!expected) return false
-  return request.headers.get('X-Admin-Key') === expected
-}
-
 export async function handleTGBotCmd(request, pathname, env) {
-  if (!isAuthorized(request, env)) {
-    return textResponse('Unauthorized\n', 401)
-  }
+  if (!isAuthorized(request, env.ADMIN_KEY)) return unauthorized()
 
   const token = env.TG_BOT_TOKEN
 
