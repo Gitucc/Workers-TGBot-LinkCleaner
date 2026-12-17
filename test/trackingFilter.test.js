@@ -91,7 +91,7 @@ test('无规则时原样返回', async () => {
   assert.equal(await applyTrackingParamRules(new URL(input), fakeDb([])), input)
 })
 
-test('查询失败时保留原样', async () => {
+test('查询失败时向调用方报告错误', async () => {
   const input = 'https://example.com/a?utm_source=x'
   const brokenDb = {
     prepare: () => ({
@@ -102,5 +102,46 @@ test('查询失败时保留原样', async () => {
       }),
     }),
   }
-  assert.equal(await applyTrackingParamRules(new URL(input), brokenDb), input)
+  await assert.rejects(
+    applyTrackingParamRules(new URL(input), brokenDb),
+    /D1 down/,
+  )
+})
+
+test('@@ 不带值时整站豁免', async () => {
+  const url = await applyTrackingParamRules(
+    new URL('https://xe.com/x?Amount=1&utm_source=x'),
+    fakeDb([rule({ domain: 'xe.com', param_name: '*', rule_type: 1 })]),
+  )
+  assert.equal(url, 'https://xe.com/x?Amount=1&utm_source=x')
+})
+
+test('~ 前缀表示除它之外全删', async () => {
+  const url = await applyTrackingParamRules(
+    new URL('https://go.mysku.ru/y?r=1&sku=9&utm_source=t'),
+    fakeDb([rule({ domain: 'go.mysku.ru', param_name: '~r' })]),
+  )
+  assert.equal(url, 'https://go.mysku.ru/y?r=1')
+})
+
+test('~ 加正则时只保留命中的参数', async () => {
+  const url = await applyTrackingParamRules(
+    new URL('https://a.com/?utm_a=1&id=2'),
+    fakeDb([rule({ domain: 'a.com', param_name: '~/^utm_/', is_regex: 1 })]),
+  )
+  assert.equal(url, 'https://a.com/?utm_a=1')
+})
+
+test('正则按 name=value 匹配', async () => {
+  const url = await applyTrackingParamRules(
+    new URL('https://visit.digidip.net/visit?ppref=1&x=2'),
+    fakeDb([
+      rule({
+        domain: 'visit.digidip.net',
+        param_name: '/^(ppref|ref|pid)=/',
+        is_regex: 1,
+      }),
+    ]),
+  )
+  assert.equal(url, 'https://visit.digidip.net/visit?x=2')
 })

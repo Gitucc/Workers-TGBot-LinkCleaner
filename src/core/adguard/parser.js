@@ -48,14 +48,17 @@ export function compileRuleRegex(value) {
   if (end <= 0) return null
   try {
     const flags = value.slice(end + 1).replace(/[gy]/g, '')
-    return new RegExp(value.slice(1, end), flags)
+    // AdGuard 会将量词里的逗号也转义，例如 {6\,}。
+    const pattern = value.slice(1, end).replaceAll('\\,', ',')
+    return new RegExp(pattern, flags)
   } catch {
     return null
   }
 }
 
 function parseTarget(pattern) {
-  const withoutAnchor = pattern.replace(/\$$/, '')
+  // 末尾的 ^ 是地址分隔符、$ 是行尾锚点，都不属于路径。
+  const withoutAnchor = pattern.replace(/[\^$]+$/, '')
 
   if (withoutAnchor.startsWith('||')) {
     const rest = withoutAnchor.slice(2)
@@ -86,6 +89,14 @@ function buildRule(domain, path, paramName, isRegex, ruleType) {
     rule_type: ruleType,
     is_regex: isRegex,
   }
+}
+
+// 这些形态在运行时永远匹配不上。
+function isReachable(rule) {
+  if (rule.domain.includes('*') || rule.domain.includes('/')) return false
+  if (rule.domain.startsWith('.') || rule.domain.endsWith('.')) return false
+  const path = rule.path_pattern
+  return !path || !/[?=*^]/.test(path)
 }
 
 export function parseRule(line) {
@@ -125,10 +136,10 @@ export function parseRule(line) {
   let paramName = paramPattern
   let isRegex = 0
   if (paramName !== REMOVE_ALL) {
-    // ~ 是 removeparam 的正则前置标记，不是模式的一部分。
-    if (paramName.startsWith('~')) paramName = paramName.slice(1)
-    if (paramName.startsWith('/')) {
-      if (!compileRuleRegex(paramName)) return []
+    // ~ 前缀表示"除它之外全删"，原样留在 param_name 里交给运行时解释。
+    const body = paramName.startsWith('~') ? paramName.slice(1) : paramName
+    if (body.startsWith('/')) {
+      if (!compileRuleRegex(body)) return []
       isRegex = 1
     }
   }
@@ -136,6 +147,10 @@ export function parseRule(line) {
   const target = parseTarget(pattern)
   // 形如 click_id=*&uclickhash= 的查询串模式对不上域名，直接跳过。
   if (target.domain.includes('=') || target.domain.startsWith('?')) return []
+
+  const rules = []
+  const scope =
+    target.domain && target.domain !== 'global' ? target.domain : null
 
   if (domainOption) {
     const entries = domainOption
@@ -147,34 +162,39 @@ export function parseRule(line) {
       .filter((entry) => entry.startsWith('~'))
       .map((entry) => entry.slice(1))
 
-    const rules = excluded.map((domain) =>
-      buildRule(domain, target.path, paramName, isRegex, 1),
-    )
-
-    if (included.length === 0) {
+    if (scope) {
+      // 规则已限定主机；domain= 里的排除项另加白名单。
+      rules.push(buildRule(scope, target.path, paramName, isRegex, ruleType))
+      for (const domain of excluded) {
+        rules.push(buildRule(domain, target.path, paramName, isRegex, 1))
+      }
+    } else if (included.length === 0) {
       // 只有排除项时语义是"全站移除、这些域名除外"，缺了 global 就整条失效。
-      rules.unshift(
-        buildRule('global', target.path, paramName, isRegex, ruleType),
-      )
-      return rules
+      rules.push(buildRule('global', target.path, paramName, isRegex, ruleType))
+      for (const domain of excluded) {
+        rules.push(buildRule(domain, target.path, paramName, isRegex, 1))
+      }
+    } else {
+      for (const domain of included) {
+        rules.push(buildRule(domain, target.path, paramName, isRegex, ruleType))
+      }
+      for (const domain of excluded) {
+        rules.push(buildRule(domain, target.path, paramName, isRegex, 1))
+      }
     }
-
-    return rules.concat(
-      included.map((domain) =>
-        buildRule(domain, target.path, paramName, isRegex, ruleType),
+  } else {
+    rules.push(
+      buildRule(
+        target.domain || 'global',
+        target.path,
+        paramName,
+        isRegex,
+        ruleType,
       ),
     )
   }
 
-  return [
-    buildRule(
-      target.domain || 'global',
-      target.path,
-      paramName,
-      isRegex,
-      ruleType,
-    ),
-  ]
+  return rules.filter(isReachable)
 }
 
 export { REMOVE_ALL }
